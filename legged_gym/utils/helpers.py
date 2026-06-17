@@ -161,6 +161,38 @@ def export_policy_as_jit(actor_critic, path):
         traced_script_module.save(path)
 
 
+def export_policy_as_onnx(actor_critic, path, filename='policy.onnx', opset_version=11):
+    if hasattr(actor_critic, 'memory_a'):
+        raise NotImplementedError("ONNX export for recurrent policies is not supported yet.")
+
+    os.makedirs(path, exist_ok=True)
+    export_path = os.path.join(path, filename)
+
+    model = copy.deepcopy(actor_critic.actor).to('cpu')
+    model.eval()
+
+    first_linear = next((module for module in model.modules() if isinstance(module, torch.nn.Linear)), None)
+    if first_linear is None:
+        raise RuntimeError("Could not infer actor input size: no Linear layer found in actor.")
+
+    dummy_input = torch.zeros(1, first_linear.in_features, dtype=torch.float32)
+    torch.onnx.export(
+        model,
+        dummy_input,
+        export_path,
+        export_params=True,
+        opset_version=opset_version,
+        do_constant_folding=True,
+        input_names=['state'],
+        output_names=['output'],
+        dynamic_axes={
+            'obs': {0: 'batch_size'},
+            'actions': {0: 'batch_size'},
+        },
+    )
+    return export_path
+
+
 class PolicyExporterLSTM(torch.nn.Module):
     def __init__(self, actor_critic):
         super().__init__()

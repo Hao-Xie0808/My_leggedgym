@@ -6,7 +6,7 @@ from legged_gym import LEGGED_GYM_ROOT_DIR
 
 import isaacgym
 from legged_gym.envs import *
-from legged_gym.utils import  get_args, export_policy_as_jit, task_registry, Logger
+from legged_gym.utils import  get_args, export_policy_as_jit, task_registry, Logger, export_policy_as_onnx
 
 import numpy as np
 import torch
@@ -28,6 +28,8 @@ def play(args):
     env_cfg.commands.resampling_time=10000000.0
     env_cfg.domain_rand.push_robots = False
     env_cfg.domain_rand.push_towards_goal = False
+    env_cfg.domain_rand.dof_init_pos_ratio_range = [1.0, 1.0]
+    env_cfg.domain_rand.randomize_restitution = False
 
     env_cfg.env.test = True
 
@@ -36,14 +38,20 @@ def play(args):
     obs = env.get_observations()
     # load policy
     train_cfg.runner.resume = True
-    ppo_runner, train_cfg = task_registry.make_alg_runner(env=env, name=args.task, args=args, train_cfg=train_cfg)
+    # ppo_runner, train_cfg = task_registry.make_alg_runner(env=env, name=args.task, args=args, train_cfg=train_cfg)
+    ppo_runner, train_cfg = task_registry.make_alg_runner(env=env, name=args.task, args=args, train_cfg=train_cfg, save_cfg=False)
+
     policy = ppo_runner.get_inference_policy(device=env.device)
     
     # export policy as a jit module (used to run it from C++)
     if EXPORT_POLICY:
-        path = os.path.join(LEGGED_GYM_ROOT_DIR, 'logs', train_cfg.runner.experiment_name, 'exported', 'policies')
-        export_policy_as_jit(ppo_runner.alg.actor_critic, path)
-        print('Exported policy as jit script to: ', path)
+        path = os.path.join(LEGGED_GYM_ROOT_DIR, 'logs', train_cfg.runner.experiment_name, train_cfg.runner.load_run, 'exported')
+
+        # path = os.path.join(LEGGED_GYM_ROOT_DIR, 'logs', train_cfg.runner.experiment_name, 'exported', 'policies')
+        # export_policy_as_jit(ppo_runner.alg.actor_critic, path)
+        # print('Exported policy as jit script to: ', path)
+        export_policy_as_onnx(ppo_runner.alg.actor_critic, path)
+        print('Exported policy as onnx script to: ', path)
     logger = Logger(env.dt)
     robot_index = 0 # which robot is used for logging
     joint_index = 2 # which joint is used for logging
@@ -53,10 +61,13 @@ def play(args):
     camera_vel = np.array([1., 1., 0.])
     camera_direction = np.array(env_cfg.viewer.lookat) - np.array(env_cfg.viewer.pos)
     img_idx = 0
-    env.commands[:, 0]=0.0
-    env.commands[:, 1]=0.
-    env.commands[:, 2]=0.
+    # env.commands[:, 0]=0.0
+    # env.commands[:, 1]=0.
+    # env.commands[:, 2]=0.
     for i in range(10*int(env.max_episode_length)):
+        env.commands[:, 0]=1.2
+        # env.commands[:, 1]=0.
+        # env.commands[:, 2]=0.
         actions = policy(obs.detach())
         obs, _, rews, dones, infos = env.step(actions.detach())
         # print(obs[0])
@@ -72,19 +83,42 @@ def play(args):
 
         if i < stop_state_log:
             logger.log_states(
+                # {
+                #     'dof_pos_target': actions[robot_index, joint_index].item() * env.cfg.control.action_scale,
+                #     'dof_pos': env.dof_pos[robot_index, joint_index].item(),
+                #     'dof_vel': env.dof_vel[robot_index, joint_index].item(),
+                #     'dof_torque': env.torques[robot_index, joint_index].item(),
+                #     'command_x': env.commands[robot_index, 0].item(),
+                #     'command_y': env.commands[robot_index, 1].item(),
+                #     'command_yaw': env.commands[robot_index, 2].item(),
+                #     'base_vel_x': env.base_lin_vel[robot_index, 0].item(),
+                #     'base_vel_y': env.base_lin_vel[robot_index, 1].item(),
+                #     'base_vel_z': env.base_lin_vel[robot_index, 2].item(),
+                #     'base_vel_yaw': env.base_ang_vel[robot_index, 2].item(),
+                #     'contact_forces_z': env.contact_forces[robot_index, env.feet_indices, 2].cpu().numpy()
+                # }
                 {
-                    'dof_pos_target': actions[robot_index, joint_index].item() * env.cfg.control.action_scale,
-                    'dof_pos': env.dof_pos[robot_index, joint_index].item(),
-                    'dof_vel': env.dof_vel[robot_index, joint_index].item(),
-                    'dof_torque': env.torques[robot_index, joint_index].item(),
+                    'base_height': env.root_states[robot_index, 2].item(),
+                    # 'base_height_target': env.cfg.rewards.base_height_target,
                     'command_x': env.commands[robot_index, 0].item(),
                     'command_y': env.commands[robot_index, 1].item(),
                     'command_yaw': env.commands[robot_index, 2].item(),
                     'base_vel_x': env.base_lin_vel[robot_index, 0].item(),
                     'base_vel_y': env.base_lin_vel[robot_index, 1].item(),
-                    'base_vel_z': env.base_lin_vel[robot_index, 2].item(),
                     'base_vel_yaw': env.base_ang_vel[robot_index, 2].item(),
-                    'contact_forces_z': env.contact_forces[robot_index, env.feet_indices, 2].cpu().numpy()
+                    'dof_vel': env.dof_vel[robot_index, joint_index].item(),
+                    'dof_vel_limit': env.dof_vel_limits[joint_index].item(),
+                    'dof_vel_limit_neg': -env.dof_vel_limits[joint_index].item(),
+                    'dof_torque': env.torques[robot_index, joint_index].item(),
+                    'dof_torque_limit': env.torque_limits[joint_index].item(),
+                    'dof_torque_limit_neg': -env.torque_limits[joint_index].item(),
+                    'torque_speed_usage': (
+                        abs(env.torques[robot_index, joint_index].item()) / env.torque_limits[joint_index].item()
+                        + abs(env.dof_vel[robot_index, joint_index].item()) / env.dof_vel_limits[joint_index].item()
+                    ),
+                    # 'torque_speed_usage_limit': env.cfg.env.torque_speed_limit_margin,
+                    'torque_speed_usage_limit': 0.0,
+                    
                 }
             )
         elif i==stop_state_log:

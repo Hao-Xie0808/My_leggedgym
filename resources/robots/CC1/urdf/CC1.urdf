@@ -52,12 +52,12 @@
             <sphere radius="0.09" />
         </geometry>
     </collision>
-    <collision>
+    <!-- <collision>
         <origin xyz="0.165 0 0.025" rpy="0 1.57 0"/>
         <geometry>
             <sphere radius="0.11" />
         </geometry>
-    </collision>
+    </collision> -->
     <collision>
         <origin xyz="-0.195 0 0.1" rpy="0 1.57 0"/>
         <geometry>
@@ -135,9 +135,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0 0.07 0" rpy="1.57 0 0"/>
+        <origin xyz="0 0.045 0" rpy="1.57 0 0"/>
         <geometry>
-            <cylinder radius="0.042" length="0.08" />
+            <cylinder radius="0.04" length="0.03" />
         </geometry>
     </collision>
   </link>
@@ -275,9 +275,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0.0095 0.00 -0.1" rpy="0 0 0"/>
+        <origin xyz="0.0095 0.00 -0.12" rpy="0 0 0"/>
         <geometry>
-            <box size="0.04 0.018 0.21" />
+            <box size="0.04 0.018 0.15" />
         </geometry>
     </collision>
   </link>
@@ -294,7 +294,7 @@
     <axis
       xyz="0 -1 0" />
     <limit
-      lower="0.5236"
+      lower="0.0"
       upper="2.7225"
       effort="59"
       velocity="21" />
@@ -369,9 +369,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0 -0.07 0" rpy="1.57 0 0"/>
+        <origin xyz="0 -0.045 0" rpy="1.57 0 0"/>
         <geometry>
-            <cylinder radius="0.042" length="0.08" />
+            <cylinder radius="0.04" length="0.03" />
         </geometry>
     </collision>
   </link>
@@ -436,13 +436,13 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="-0.012 0.0055 -0.05" rpy="1.57 0.3 0"/>
+        <origin xyz="-0.012 -0.0055 -0.05" rpy="1.57 0.3 0"/>
         <geometry>
             <box size="0.07 0.14 0.05" />
         </geometry>
     </collision>
     <collision>
-        <origin xyz="-0.02 0.0055 -0.16" rpy="1.57 -0.45 0"/>
+        <origin xyz="-0.02 -0.0055 -0.16" rpy="1.57 -0.45 0"/>
         <geometry>
             <box size="0.055 0.12 0.04" />
         </geometry>
@@ -509,9 +509,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0.0095 0.00 -0.1" rpy="0 0 0"/>
+        <origin xyz="0.0095 0.00 -0.12" rpy="0 0 0"/>
         <geometry>
-            <box size="0.04 0.018 0.21" />
+            <box size="0.04 0.018 0.15" />
         </geometry>
     </collision>
   </link>
@@ -528,7 +528,7 @@
     <axis
       xyz="0 -1 0" />
     <limit
-      lower="0.5236"
+      lower="0.0"
       upper="2.7225"
       effort="59"
       velocity="21" />
@@ -603,9 +603,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0 0.07 0" rpy="1.57 0 0"/>
+        <origin xyz="0 0.045 0" rpy="1.57 0 0"/>
         <geometry>
-            <cylinder radius="0.042" length="0.08" />
+            <cylinder radius="0.04" length="0.03" />
         </geometry>
     </collision>
   </link>
@@ -743,9 +743,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0.0095 0.00 -0.1" rpy="0 0 0"/>
+        <origin xyz="0.0095 0.00 -0.12" rpy="0 0 0"/>
         <geometry>
-            <box size="0.04 0.018 0.21" />
+            <box size="0.04 0.018 0.15" />
         </geometry>
     </collision>
   </link>
@@ -762,7 +762,7 @@
     <axis
       xyz="0 -1 0" />
     <limit
-      lower="0.5236"
+      lower="0.0"
       upper="2.7225"
       effort="59"
       velocity="21" />
@@ -837,9 +837,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0 -0.07 0" rpy="1.57 0 0"/>
+        <origin xyz="0 -0.045 0" rpy="1.57 0 0"/>
         <geometry>
-            <cylinder radius="0.042" length="0.08" />
+            <cylinder radius="0.04" length="0.03" />
         </geometry>
     </collision>
   </link>
@@ -904,13 +904,13 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="-0.012 0.0055 -0.05" rpy="1.57 0.3 0"/>
+        <origin xyz="-0.012 -0.0055 -0.05" rpy="1.57 0.3 0"/>
         <geometry>
             <box size="0.07 0.14 0.05" />
         </geometry>
     </collision>
     <collision>
-        <origin xyz="-0.02 0.0055 -0.16" rpy="1.57 -0.45 0"/>
+        <origin xyz="-0.02 -0.0055 -0.16" rpy="1.57 -0.45 0"/>
         <geometry>
             <box size="0.055 0.12 0.04" />
         </geometry>
@@ -977,9 +977,9 @@
       </geometry>
     </collision> -->
     <collision>
-        <origin xyz="0.0095 0.00 -0.1" rpy="0 0 0"/>
+        <origin xyz="0.0095 0.00 -0.12" rpy="0 0 0"/>
         <geometry>
-            <box size="0.04 0.018 0.21" />
+            <box size="0.04 0.018 0.15" />
         </geometry>
     </collision>
   </link>
@@ -996,7 +996,7 @@
     <axis
       xyz="0 -1 0" />
     <limit
-      lower="0.5236"
+      lower="0.0"
       upper="2.7225"
       effort="59"
       velocity="21" />

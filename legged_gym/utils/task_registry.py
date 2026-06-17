@@ -3,6 +3,8 @@ from datetime import datetime
 from typing import Tuple
 import torch
 import numpy as np
+import json
+import shutil
 import sys
 
 from rsl_rl.env import VecEnv
@@ -72,7 +74,60 @@ class TaskRegistry():
                             headless=args.headless)
         return env, env_cfg
 
-    def make_alg_runner(self, env, name=None, args=None, train_cfg=None, log_root="default") -> Tuple[OnPolicyRunner, LeggedRobotCfgPPO]:
+    # def make_alg_runner(self, env, name=None, args=None, train_cfg=None, log_root="default") -> Tuple[OnPolicyRunner, LeggedRobotCfgPPO]:
+    #     """ Creates the training algorithm  either from a registered namme or from the provided config file.
+
+    #     Args:
+    #         env (isaacgym.VecTaskPython): The environment to train (TODO: remove from within the algorithm)
+    #         name (string, optional): Name of a registered env. If None, the config file will be used instead. Defaults to None.
+    #         args (Args, optional): Isaac Gym comand line arguments. If None get_args() will be called. Defaults to None.
+    #         train_cfg (Dict, optional): Training config file. If None 'name' will be used to get the config file. Defaults to None.
+    #         log_root (str, optional): Logging directory for Tensorboard. Set to 'None' to avoid logging (at test time for example). 
+    #                                   Logs will be saved in <log_root>/<date_time>_<run_name>. Defaults to "default"=<path_to_LEGGED_GYM>/logs/<experiment_name>.
+
+    #     Raises:
+    #         ValueError: Error if neither 'name' or 'train_cfg' are provided
+    #         Warning: If both 'name' or 'train_cfg' are provided 'name' is ignored
+
+    #     Returns:
+    #         PPO: The created algorithm
+    #         Dict: the corresponding config file
+    #     """
+    #     # if no args passed get command line arguments
+    #     if args is None:
+    #         args = get_args()
+    #     # if config files are passed use them, otherwise load from the name
+    #     if train_cfg is None:
+    #         if name is None:
+    #             raise ValueError("Either 'name' or 'train_cfg' must be not None")
+    #         # load config files
+    #         _, train_cfg = self.get_cfgs(name)
+    #     else:
+    #         if name is not None:
+    #             print(f"'train_cfg' provided -> Ignoring 'name={name}'")
+    #     # override cfg from args (if specified)
+    #     _, train_cfg = update_cfg_from_args(None, train_cfg, args)
+
+    #     if log_root=="default":
+    #         log_root = os.path.join(LEGGED_GYM_ROOT_DIR, 'logs', train_cfg.runner.experiment_name)
+    #         log_dir = os.path.join(log_root, datetime.now().strftime('%b%d_%H-%M-%S') + '_' + train_cfg.runner.run_name)
+    #     elif log_root is None:
+    #         log_dir = None
+    #     else:
+    #         log_dir = os.path.join(log_root, datetime.now().strftime('%b%d_%H-%M-%S') + '_' + train_cfg.runner.run_name)
+        
+    #     train_cfg_dict = class_to_dict(train_cfg)
+    #     runner = OnPolicyRunner(env, train_cfg_dict, log_dir, device=args.rl_device)
+    #     #save resume path before creating a new log_dir
+    #     resume = train_cfg.runner.resume
+    #     if resume:
+    #         # load previously trained model
+    #         resume_path = get_load_path(log_root, load_run=train_cfg.runner.load_run, checkpoint=train_cfg.runner.checkpoint)
+    #         print(f"Loading model from: {resume_path}")
+    #         runner.load(resume_path)
+    #     return runner, train_cfg
+
+    def make_alg_runner(self, env, name=None, args=None, train_cfg=None, log_root="default", env_cfg=None, save_cfg=True) -> Tuple[OnPolicyRunner, LeggedRobotCfgPPO]:
         """ Creates the training algorithm  either from a registered namme or from the provided config file.
 
         Args:
@@ -114,14 +169,28 @@ class TaskRegistry():
         else:
             log_dir = os.path.join(log_root, datetime.now().strftime('%b%d_%H-%M-%S') + '_' + train_cfg.runner.run_name)
         
+        log_cfg_dict = dict()
         train_cfg_dict = class_to_dict(train_cfg)
+        log_cfg_dict.update(train_cfg_dict)
+        if not env_cfg is None:
+            env_cfg_dict = class_to_dict(env_cfg)
+            log_cfg_dict.update(env_cfg_dict)
+
         runner = OnPolicyRunner(env, train_cfg_dict, log_dir, device=args.rl_device)
+        if save_cfg:
+            os.makedirs(log_dir, exist_ok=True)
+            with open(os.path.join(log_dir, "config.json"), "w") as f:
+                json.dump(log_cfg_dict, f, indent=4)
+
         #save resume path before creating a new log_dir
         resume = train_cfg.runner.resume
         if resume:
             # load previously trained model
             resume_path = get_load_path(log_root, load_run=train_cfg.runner.load_run, checkpoint=train_cfg.runner.checkpoint)
+            train_cfg.runner.load_run = os.path.basename(os.path.dirname(resume_path))
             print(f"Loading model from: {resume_path}")
+            if save_cfg:
+                shutil.copyfile(resume_path, os.path.join(log_dir, os.path.basename(resume_path)))
             runner.load(resume_path)
         return runner, train_cfg
 
