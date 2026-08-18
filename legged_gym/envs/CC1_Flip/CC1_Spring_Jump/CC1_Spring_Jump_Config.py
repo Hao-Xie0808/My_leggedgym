@@ -13,10 +13,12 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
         num_envs = 4096
         # episode_length_s = 10 # episode length in seconds
         episode_length_s = 12 # episode length in seconds
+        # episode_length_s = 15 # episode length in seconds
         env_spacing = 3.  # not used with heightfields/trimeshes 
         joint_num = 12
         send_timeouts=True
         reset_height=0.15
+        max_tilt_deg=30.0
         test=False
         terminate_on_torque_speed_limit = False
         torque_speed_limit_margin = 1.0
@@ -53,7 +55,9 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
         # recovery_time_between_jumps_s = 2.5
         recovery_time_between_jumps_s = 4.0
         jump_prepare_time_s = 0.3
+        # jump_prepare_time_s = 0.4
         landing_buffer_time_s = 0.35
+        # landing_buffer_time_s = 0.45
         landing_command_hold_time_s = 2.0
         num_commands = 3 # default: lin_vel_x, lin_vel_y, ang_vel_yaw, heading (in heading mode ang_vel_yaw is recomputed from heading error)
         resampling_time = 5. # time before command are changed[s]
@@ -86,9 +90,9 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
             # 'HR_HipX_joint': 0.0,  # [rad]
 
             # 'FL_HipY_joint': -0.7,  # [rad]
-            # 'HL_HipY_joint': -1.0,  # [rad]
+            # 'HL_HipY_joint': -0.9,  # [rad]
             # 'FR_HipY_joint': -0.7,  # [rad]
-            # 'HR_HipY_joint': -1.0,  # [rad]
+            # 'HR_HipY_joint': -0.9,  # [rad]
 
             # 'FL_Knee_joint': 1.4,  # [rad]
             # 'HL_Knee_joint': 1.4,  # [rad]
@@ -109,6 +113,21 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
             'HL_Knee_joint': 1.4,  # [rad]
             'FR_Knee_joint': 1.4,  # [rad]
             'HR_Knee_joint': 1.4  # [rad]
+
+            # 'FL_HipX_joint': 0.0,  # [rad]
+            # 'HL_HipX_joint': 0.0,  # [rad]
+            # 'FR_HipX_joint': 0.0,  # [rad]
+            # 'HR_HipX_joint': 0.0,  # [rad]
+
+            # 'FL_HipY_joint': -0.65,  # [rad]
+            # 'HL_HipY_joint': -0.65,  # [rad]
+            # 'FR_HipY_joint': -0.65,  # [rad]
+            # 'HR_HipY_joint': -0.65,  # [rad]
+
+            # 'FL_Knee_joint': 1.3,  # [rad]
+            # 'HL_Knee_joint': 1.3,  # [rad]
+            # 'FR_Knee_joint': 1.3,  # [rad]
+            # 'HR_Knee_joint': 1.3  # [rad]
         }
         lie_joint_angles = { # = target angles [rad] when action = 0.0
 
@@ -147,6 +166,21 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
             # 'FR_HipX_joint': 0.0,  # [rad]
             # 'HR_HipX_joint': 0.0,  # [rad]
 
+            # 'FL_HipY_joint': -1.0,  # [rad]
+            # 'HL_HipY_joint': -1.0,  # [rad]
+            # 'FR_HipY_joint': -1.0,  # [rad]
+            # 'HR_HipY_joint': -1.0,  # [rad]
+
+            # 'FL_Knee_joint': 2.0,  # [rad]
+            # 'HL_Knee_joint': 2.0,  # [rad]
+            # 'FR_Knee_joint': 2.0,  # [rad]
+            # 'HR_Knee_joint': 2.0  # [rad]
+
+            # 'FL_HipX_joint': 0.0,  # [rad]
+            # 'HL_HipX_joint': 0.0,  # [rad]
+            # 'FR_HipX_joint': 0.0,  # [rad]
+            # 'HR_HipX_joint': 0.0,  # [rad]
+
             # 'FL_HipY_joint': -0.7,  # [rad]
             # 'HL_HipY_joint': -1.0,  # [rad]
             # 'FR_HipY_joint': -0.7,  # [rad]
@@ -171,14 +205,14 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
         # decimation: Number of control action updates @ sim DT per policy DT
         decimation = 4
     class asset:
-        file = '{LEGGED_GYM_ROOT_DIR}/resources/robots/CC1/urdf/CC1.urdf'
-        # file = '{LEGGED_GYM_ROOT_DIR}/resources/robots/CC1/urdf/CC1_effort.urdf'
+        # file = '{LEGGED_GYM_ROOT_DIR}/resources/robots/CC1/urdf/CC1.urdf'
+        file = '{LEGGED_GYM_ROOT_DIR}/resources/robots/Lite3_cc1/urdf/Lite3_cc1.urdf'
         name = "cc1"
         foot_name = "FOOT"
         penalize_contacts_on = ["THIGH", "SHANK"] # contact with these body parts are penalized
         # penalize_contacts_on = [ "SHANK"] # contact with these body parts are penalized
         terminate_after_contacts_on = ["TORSO"]
-        self_collisions = 0 # 1 to disable, 0 to enable...bitwise filter
+        # self_collisions = 0 # 1 to disable, 0 to enable...bitwise filter
         disable_gravity = False
         collapse_fixed_joints = False # merge bodies connected by fixed joints. Specific fixed joints can be kept by adding " <... dont_collapse="true">
         fix_base_link = False # fixe the base of the robot
@@ -207,17 +241,17 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
         max_push_ang_vel = 0.6
 
         randomize_base_mass = True
-        added_base_mass_range = [-2,2]
+        added_base_mass_range = [-2,5]
 
         randomize_link_mass = True
-        multiplied_link_mass_range = [0.9, 1.1]
+        multiplied_link_mass_range = [0.8, 1.2]
 
         randomize_base_com = True
-        added_base_com_range = [-0.03, 0.03]
+        added_base_com_range = [-0.06, 0.06]
 
         randomize_pd_gains = True
-        stiffness_multiplier_range = [0.9, 1.1]  
-        damping_multiplier_range = [0.9, 1.1]    
+        stiffness_multiplier_range = [0.8, 1.2]  
+        damping_multiplier_range = [0.8, 1.2]    
 
 
         randomize_motor_zero_offset = True
@@ -253,12 +287,12 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
         add_obs_latency = True # no latency for obs_action
         randomize_obs_motor_latency = True
         randomize_obs_imu_latency = True
-        range_obs_motor_latency = [1, 3]
-        range_obs_imu_latency = [1, 3]
+        range_obs_motor_latency = [0, 3]
+        range_obs_imu_latency = [0, 3]
         
         add_cmd_action_latency = True
         randomize_cmd_action_latency = True
-        range_cmd_action_latency = [1, 3]
+        range_cmd_action_latency = [0, 5]
         push_towards_goal=  True
     class rewards:
         class scales:
@@ -266,26 +300,33 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
             # before_setting=2.0
             # before_setting=7.5
             before_setting_foot_contact=0.1
-            before_jumping=5.0
-            # before_jumping=3.0
-            # landing_buffer=5.0
+            before_jumping=10.0
+            # crouch_height=5.0
+            # before_jumping=10.0
+            landing_buffer=5.0
+            # landing_crouch_height=5.0
             # after_jumping=1.0
             after_jumping=2.5
             line_z=16.
             # line_z=12.
             flight=2.
+            hip_knee_angle_ratio=1.0
+            # flight_target_dof_pos=20.0
             base_height_flight=3.
             # base_height_flight=6.
             base_height_stance=-10
             over_height=-20.
-            orientation=2.
+            orientation=2.0
+            orientation_flight=10.0
+            # orientation_neg=-5.0
+            # orientation_proj=-5.0
             # orientation=4.
             # stand_pitch=-1.
             # roll_angle = -1.
             dof_pos=-0.1
             # dof_hip_pos=-1.0
-            dof_hip_pos=-1.5
-            ang_vel_xy=-0.2
+            dof_hip_pos=-5.0
+            ang_vel_xy=-0.5
             torques=-0.0001
             # torque_speed_envelope=-2.0
             # torque_speed_envelope=-2.0
@@ -299,25 +340,57 @@ class CC1_Spring_Jump_Cfg_Yu( LeggedRobotCfg ):
             termination=0.0
             collision=-80.
             action_rate=-0.01
+            action_smoothness=-0.01
             feet_contact_forces=-0.1
             land_pos=25.0 * 0.5
             tracking_lin_vel=5.0
             line_vel_stance=-3.
             foot_clearance=-3.
             feet_slip = -0.5
+            # landing_foot_position = -2.0
             stand_still = -0.5
             # feet_mirror=0.05
         max_contact_force=150
         # max_contact_force=250
         # before_jump_height = 0.28
         before_jump_height = 0.34
-        # base_height_flight = 0.47
-        base_height_flight = 0.57
+        # before_jump_height = 0.35
+        crouch_height_target = 0.24
+        crouch_height_sigma = 0.5
+        landing_crouch_height_target = 0.24
+        landing_crouch_height_sigma = 0.5
+        base_height_flight = 0.45
+        # base_height_flight = 0.5
+        # base_height_flight = 0.57
+        # base_height_flight = 0.62
         after_jump_height = 0.34
-        # over_height_limit = 0.57
-        over_height_limit = 0.62
-        terminate_height = 0.67
+        # after_jump_height = 0.35
+        over_height_limit = 0.55
+        # over_height_limit = 0.62
+        # over_height_limit = 0.67
+        terminate_height = 0.6
+        # terminate_height = 0.67
+        # terminate_height = 0.72
         feet_in_flight_height = 0.20
+        # feet_in_flight_height = 0.35
+        flight_target_joint_angles = {
+            'FL_HipX_joint': 0.0,
+            'HL_HipX_joint': 0.0,
+            'FR_HipX_joint': 0.0,
+            'HR_HipX_joint': 0.0,
+
+            'FL_HipY_joint': -0.1,
+            'HL_HipY_joint': -0.1,
+            'FR_HipY_joint': -0.1,
+            'HR_HipY_joint': -0.1,
+
+            'FL_Knee_joint': 0.2,
+            'HL_Knee_joint': 0.2,
+            'FR_Knee_joint': 0.2,
+            'HR_Knee_joint': 0.2
+        }
+        flight_target_dof_pos_sigma = 0.5
+        flight_target_min_base_height = 0.5 #只在base高度大于阈值时计算奖励函数
         # feet_in_flight_height = 0.33
         only_positive_rewards=False
         reward_sigma=0.25
@@ -409,10 +482,10 @@ class CC1_Spring_Jump_PPO_Yu(LeggedRobotCfgPPO):
         policy_class_name = 'ActorCritic'
         algorithm_class_name = 'PPO'
         num_steps_per_env = 24 # per iteration
-        max_iterations =20000 # number of policy updates
+        max_iterations =10000 # number of policy updates
 
         # logging
-        save_interval = 100 # check for potential saves every this many iterations
+        save_interval = 500 # check for potential saves every this many iterations
         experiment_name = 'cc1_spring_jump'
         run_name = ''
         # load and resume

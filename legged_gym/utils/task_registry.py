@@ -5,6 +5,7 @@ import torch
 import numpy as np
 import json
 import shutil
+import inspect
 import sys
 
 from rsl_rl.env import VecEnv
@@ -177,10 +178,21 @@ class TaskRegistry():
             log_cfg_dict.update(env_cfg_dict)
 
         runner = OnPolicyRunner(env, train_cfg_dict, log_dir, device=args.rl_device)
+        # if save_cfg:
+        #     os.makedirs(log_dir, exist_ok=True)
+        #     with open(os.path.join(log_dir, "config.json"), "w") as f:
+        #         json.dump(log_cfg_dict, f, indent=4)
+
         if save_cfg:
             os.makedirs(log_dir, exist_ok=True)
-            with open(os.path.join(log_dir, "config.json"), "w") as f:
-                json.dump(log_cfg_dict, f, indent=4)
+            # Save runnable copies of the exact environment and environment
+            # configuration source used by this run under stable filenames.
+            env_source_file = inspect.getsourcefile(type(env))
+            config_source_file = inspect.getsourcefile(type(env_cfg)) if env_cfg is not None else None
+            if env_source_file is not None:
+                shutil.copy2(env_source_file, os.path.join(log_dir, "env.py"))
+            if config_source_file is not None:
+                shutil.copy2(config_source_file, os.path.join(log_dir, "config.py"))
 
         #save resume path before creating a new log_dir
         resume = train_cfg.runner.resume

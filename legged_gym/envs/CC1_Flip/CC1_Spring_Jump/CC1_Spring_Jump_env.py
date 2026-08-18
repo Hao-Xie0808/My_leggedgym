@@ -125,6 +125,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.base_quat[:] = self.root_states[:, 3:7]
         self.base_lin_vel[:] = quat_rotate_inverse(self.base_quat, self.root_states[:, 7:10])
         self.base_ang_vel[:] = quat_rotate_inverse(self.base_quat, self.root_states[:, 10:13])
+        self.projected_gravity[:] = quat_rotate_inverse(self.base_quat, self.gravity_vec)
         self.base_euler_xyz = get_euler_xyz_tensor(self.base_quat)
         self.feet_vel = self.rigid_body_states.view(self.num_envs, self.num_bodies, 13
                                                           )[:, self.feet_indices, 7:10]
@@ -138,6 +139,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.commands[jump_trigger_envs, 2] = 1.0
         self.was_in_flight[jump_trigger_envs] = False
         self.has_jumped[jump_trigger_envs] = False
+        self.landing_feet_recorded[jump_trigger_envs] = False
         self.not_pushed_up[jump_trigger_envs] = True
         self.max_height[jump_trigger_envs] = 0.0
         self.jump_start_poses[jump_trigger_envs] = self.root_states[jump_trigger_envs, :2]
@@ -178,9 +180,9 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.prob=max(8-int(self.count/(24*50)),0)
         env_ids = torch.logical_and(random_push<self.prob,env_ids)
 
-        # self.root_states[env_ids,7] += torch_rand_float(1.0,2.0, (self.num_envs, 1), device=self.device).flatten()[env_ids]
+        self.root_states[env_ids,9] += torch_rand_float(1.0,2.0, (self.num_envs, 1), device=self.device).flatten()[env_ids]
         # self.root_states[env_ids,9] += torch_rand_float(1.5, 2.2, (self.num_envs, 1), device=self.device).flatten()[env_ids]
-        self.root_states[env_ids,9] += torch_rand_float(1.5, 2.6, (self.num_envs, 1), device=self.device).flatten()[env_ids]
+        # self.root_states[env_ids,9] += torch_rand_float(1.5, 2.6, (self.num_envs, 1), device=self.device).flatten()[env_ids]
         self.gym.set_actor_root_state_tensor(self.sim, gymtorch.unwrap_tensor(self.root_states))
 
     def _push_robots_desired(self,env_ids):
@@ -207,6 +209,16 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.was_in_flight[was_in_flight] = True
         has_jumped = torch.logical_and(torch.any(self.contact_filt ,dim=1), self.was_in_flight) #飞起来过并且落地就是已经跳跃过了
         new_landing = torch.logical_and(has_jumped, ~self.has_jumped)
+
+        # 分别记录每只脚首次落地时的世界坐标，供落地后固定落脚点。
+        landing_phase = self.was_in_flight | self.has_jumped
+        new_foot_landings = (
+            self.contact_filt
+            & landing_phase.unsqueeze(1)
+            & (~self.landing_feet_recorded)
+        )
+        self.landing_feet_pos[new_foot_landings] = self.feet_pos[:, :, :2][new_foot_landings]
+        self.landing_feet_recorded |= new_foot_landings
 
         self.landing_poses[new_landing] = self.root_states[new_landing,:2]
         self.landing_frame[new_landing] = self.episode_length_buf[new_landing]
@@ -244,6 +256,13 @@ class CC1_Spring_Jump_Robot(BaseTask):
         """
         self.reset_buf = torch.any(torch.norm(self.contact_forces[:, self.termination_contact_indices, :], dim=-1) > 1., dim=1)
         self.reset_buf[self.root_states[:,2]  <= self.cfg.env.reset_height] = True # check if the robot base is below 0.1 metres
+        max_tilt_rad = np.deg2rad(self.cfg.env.max_tilt_deg)
+        roll = self.base_euler_xyz[:, 0]
+        pitch = self.base_euler_xyz[:, 1]
+        base_normal_z = torch.cos(roll) * torch.cos(pitch)
+        tilt_angle = torch.acos(torch.clamp(base_normal_z, -1.0, 1.0))
+        excessive_tilt = tilt_angle > max_tilt_rad
+        self.reset_buf |= excessive_tilt
         self.reset_buf[
                         (self.root_states[:, 2] > self.cfg.rewards.terminate_height)
                         & (self.commands[:, 2] == 1)
@@ -282,6 +301,8 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.landing_frame[env_ids] = 0
         self.command_zero_frame[env_ids] = 0
         self.landing_poses[env_ids,:] = self.init_state[env_ids,:2]
+        self.landing_feet_pos[env_ids] = 0.0
+        self.landing_feet_recorded[env_ids] = False
         self.jump_start_poses[env_ids] = self.init_state[env_ids,:2]
         self.actions[env_ids] = 0.
         self.last_actions[env_ids] = 0.
@@ -307,8 +328,10 @@ class CC1_Spring_Jump_Robot(BaseTask):
         # if current_iter>4000:
         #     min_length=1.6
 
+        self.commands[env_ids, 0] = torch_rand_float(0.0,0.0, (1,1), device=self.device)
         # self.commands[env_ids, 0] = torch_rand_float(0.8,1.2, (1,1), device=self.device)
-        self.commands[env_ids, 0] = torch_rand_float(1.0,1.4, (1,1), device=self.device)
+        # self.commands[env_ids, 0] = torch_rand_float(1.0,1.4, (1,1), device=self.device)
+        # self.commands[env_ids, 0] = torch_rand_float(1.0,1.7, (1,1), device=self.device)
         # self.commands[env_ids, 0] = torch_rand_float(1.5,2.1, (1,1), device=self.device)
         # self.commands[env_ids, 0] = torch_rand_float(min_length, min_length + 0.5, (1,1), device=self.device)
         self.commands[env_ids, 1] = 0.0
@@ -325,6 +348,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         # fix reset gravity bug
         self.base_quat[env_ids] = self.root_states[env_ids, 3:7]
         self.base_euler_xyz = get_euler_xyz_tensor(self.base_quat)
+        self.projected_gravity[env_ids] = quat_rotate_inverse(self.base_quat[env_ids], self.gravity_vec[env_ids])
         self.base_lin_vel[env_ids] = quat_rotate_inverse(self.base_quat[env_ids], self.root_states[env_ids, 7:10])
         self.base_ang_vel[env_ids] = quat_rotate_inverse(self.base_quat[env_ids], self.root_states[env_ids, 10:13])
         #这里要把全局坐标系下的速度和角速度都转换到局部坐标系下，控制前进是控制向基座坐标系下的前进方向，而不是全局坐标系下的前进方向
@@ -358,14 +382,15 @@ class CC1_Spring_Jump_Robot(BaseTask):
         contact_mask = self.contact_forces[:, self.feet_indices, 2] > 5.
 
         self.privileged_obs_buf = torch.cat((
+            self.base_lin_vel * self.obs_scales.lin_vel,  # 3
+            self.base_ang_vel * self.obs_scales.ang_vel,  # 3
+            # self.projected_gravity, # 3
+            self.base_euler_xyz *self.cfg.normalization.obs_scales.quat,  # 3
             self.commands,  # 2 + 3 控制输入 ，相位，目标速度，角速度
             (self.dof_pos - self.default_dof_pos) * self.obs_scales.dof_pos,  # 12  当前关节位置与默认关节位置之差
             self.dof_pos * self.obs_scales.dof_pos,  # 12
             self.dof_vel * self.obs_scales.dof_vel,  # 速度乘以缩放因子 12
             self.actions,  # 12
-            self.base_lin_vel * self.obs_scales.lin_vel,  # 3
-            self.base_ang_vel * self.obs_scales.ang_vel,  # 3
-            self.base_euler_xyz *self.cfg.normalization.obs_scales.quat,  # 3
             contact_mask,  # 2    
             self.has_jumped.unsqueeze(1),
             
@@ -385,7 +410,8 @@ class CC1_Spring_Jump_Robot(BaseTask):
             self.obs_imu = torch.cat((self.base_ang_vel * self.obs_scales.ang_vel, self.base_euler_xyz * self.obs_scales.quat), 1)
 
         obs_buf = torch.cat((
-            self.obs_imu,#6 角速度，欧拉角XYZ
+            self.obs_imu[:, :],#6 角速度，欧拉角XYZ
+            # self.projected_gravity, # 3
             self.commands,
             self.obs_motor,#24
             self.actions,   # 12
@@ -819,6 +845,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.dof_vel = self.dof_state.view(self.num_envs, self.num_dof, 2)[..., 1]
         self.base_quat = self.root_states[:, 3:7]
         self.base_euler_xyz = get_euler_xyz_tensor(self.base_quat)
+
         self.contact_forces = gymtorch.wrap_tensor(net_contact_forces).view(self.num_envs, -1, 3) # shape: num_envs, num_bodies, xyz axis
         self.feet_vel = self.rigid_body_states.view(self.num_envs, self.num_bodies, 13)[:,
                                self.feet_indices,
@@ -828,6 +855,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.extras = {}
         self.noise_scale_vec = self._get_noise_scale_vec(self.cfg)
         self.gravity_vec = to_torch(get_axis_params(-1., self.up_axis_idx), device=self.device).repeat((self.num_envs, 1))
+        self.projected_gravity = quat_rotate_inverse(self.base_quat, self.gravity_vec)
         self.torques = torch.zeros(self.num_envs, self.num_actions, dtype=torch.float, device=self.device, requires_grad=False)
         self.actions = torch.zeros(self.num_envs, self.num_actions, dtype=torch.float, device=self.device, requires_grad=False)
         self.last_actions = torch.zeros(self.num_envs, self.num_actions, dtype=torch.float, device=self.device, requires_grad=False)
@@ -836,7 +864,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.last_dof_vel = torch.zeros_like(self.dof_vel)
 
         self.commands = torch.zeros(self.num_envs, 3, dtype=torch.float, device=self.device, requires_grad=False) 
-        self.commands[:, 0] = 0.6
+        self.commands[:, 0] = 0.
         self.command_frame=torch.randint(50,100,(self.num_envs,),device=self.device)
         self.command_zero_frame = torch.zeros(self.num_envs, dtype=torch.long, device=self.device, requires_grad=False)
         self.jump_command_enabled = torch.ones(self.num_envs, dtype=torch.bool, device=self.device, requires_grad=False)
@@ -850,6 +878,14 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.ori_error = torch.zeros(self.num_envs,dtype=torch.float, device=self.device, requires_grad=False)
         self.reset_idx_landing_error= torch.zeros(self.num_envs, dtype=torch.float, device=self.device, requires_grad=False)
         self.landing_poses = torch.zeros(self.num_envs, 2, dtype=torch.float, device=self.device, requires_grad=False)
+        self.landing_feet_pos = torch.zeros(
+            self.num_envs, len(self.feet_indices), 2,
+            dtype=torch.float, device=self.device, requires_grad=False
+        )
+        self.landing_feet_recorded = torch.zeros(
+            self.num_envs, len(self.feet_indices),
+            dtype=torch.bool, device=self.device, requires_grad=False
+        )
         self.jump_start_poses = torch.zeros(self.num_envs, 2, dtype=torch.float, device=self.device, requires_grad=False)
         self.count=torch.zeros(1, dtype=torch.float, device=self.device, requires_grad=False)
 
@@ -863,9 +899,13 @@ class CC1_Spring_Jump_Robot(BaseTask):
 
         self.default_dof_pos = torch.zeros(self.num_dof, dtype=torch.float, device=self.device, requires_grad=False)
         self.lie_joint_pos= torch.zeros(self.num_dof, dtype=torch.float, device=self.device, requires_grad=False)
+        self.flight_target_dof_pos = torch.zeros(self.num_dof, dtype=torch.float, device=self.device, requires_grad=False)
         self.jump_command=torch.zeros(self.num_envs, dtype=torch.float, device=self.device, requires_grad=False)
         left_dof_indices = []
         right_dof_indices = []
+        flight_target_joint_angles = getattr(
+            self.cfg.rewards, "flight_target_joint_angles", self.cfg.init_state.lie_joint_angles
+        )
         for i in range(self.num_dofs):
             name = self.dof_names[i]
             if name.startswith(("FL_", "HL_")):
@@ -874,9 +914,11 @@ class CC1_Spring_Jump_Robot(BaseTask):
                 right_dof_indices.append(i)
             angle = self.cfg.init_state.default_joint_angles[name]
             angle_2 = self.cfg.init_state.lie_joint_angles[name]
+            flight_target_angle = flight_target_joint_angles[name]
             
             self.default_dof_pos[i] = angle
             self.lie_joint_pos[i] = angle_2
+            self.flight_target_dof_pos[i] = flight_target_angle
             found = False
             for dof_name in self.cfg.control.stiffness.keys():
                 if dof_name in name:
@@ -889,6 +931,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
                 if self.cfg.control.control_type in ["P", "V"]:
                     print(f"PD gain of joint {name} were not defined, setting them to zero")
         self.default_dof_pos = self.default_dof_pos.unsqueeze(0)
+        self.flight_target_dof_pos = self.flight_target_dof_pos.unsqueeze(0)
         self.left_dof_indices = torch.tensor(left_dof_indices, dtype=torch.long, device=self.device)
         self.right_dof_indices = torch.tensor(right_dof_indices, dtype=torch.long, device=self.device)
         self.obs_history = deque(maxlen=self.cfg.env.frame_stack)
@@ -1129,6 +1172,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         return (
             (self.commands[:, 2] == 1)
             & (~self.was_in_flight)
+            & (~self.has_jumped)
             & (jump_elapsed_steps >= 0)
             & (jump_elapsed_steps < prepare_steps)
         )
@@ -1136,9 +1180,15 @@ class CC1_Spring_Jump_Robot(BaseTask):
     def _jump_takeoff_mask(self):
         prepare_steps = int(np.ceil(self.cfg.commands.jump_prepare_time_s / self.dt))
         jump_elapsed_steps = self.episode_length_buf - self.command_frame
+        # return (
+        #     (self.commands[:, 2] == 1)
+        #     & (~self.was_in_flight)
+        #     & (jump_elapsed_steps >= prepare_steps)
+        # )
         return (
             (self.commands[:, 2] == 1)
             & (~self.was_in_flight)
+            & (~self.has_jumped)
             & (jump_elapsed_steps >= prepare_steps)
         )
 
@@ -1164,21 +1214,38 @@ class CC1_Spring_Jump_Robot(BaseTask):
         pose_error = torch.sum(torch.square(self.dof_pos - self.lie_joint_pos), dim=1)
         rew = torch.exp(-pose_error / 0.5) * self._jump_prepare_mask()
         return rew
-    
-    # def _reward_landing_buffer(self):
-    #     # 落地缓冲阶段奖励蹲姿。
-    #     pose_error = torch.sum(torch.square(self.dof_pos - self.lie_joint_pos), dim=1)
-    #     return torch.exp(-pose_error / 0.5) * self._landing_buffer_mask() * (self.commands[:, 2] == 1)
 
-    # def _reward_after_jumping(self):
-    #     # 落地缓冲结束后奖励恢复默认站姿。
-    #     pose_error = torch.sum(torch.square(self.dof_pos - self.default_dof_pos), dim=1)
-    #     return torch.exp(-pose_error / 2) * self._landing_recovery_mask() * (self.commands[:, 2] == 1)
+    def _reward_crouch_height(self):
+        """在起跳准备阶段奖励机身达到目标下蹲高度。"""
+        height_error = self.root_states[:, 2] - self.cfg.rewards.crouch_height_target
+        sigma = self.cfg.rewards.crouch_height_sigma
+        return torch.exp(-torch.square(height_error) / (sigma ** 2)) * self._jump_prepare_mask()
     
+    
+    
+    def _reward_landing_buffer(self):
+        # 落地缓冲阶段奖励蹲姿。
+        pose_error = torch.sum(torch.square(self.dof_pos - self.lie_joint_pos), dim=1)
+        return torch.exp(-pose_error / 0.5) * self._landing_buffer_mask() * (self.commands[:, 2] == 1)
+
+    def _reward_landing_crouch_height(self):
+        """在落地下蹲缓冲阶段奖励机身达到目标高度。"""
+        height_error = (
+            self.root_states[:, 2] - self.cfg.rewards.landing_crouch_height_target
+        )
+        sigma = self.cfg.rewards.landing_crouch_height_sigma
+        landing_crouch_mask = self._landing_buffer_mask() & (self.commands[:, 2] == 1)
+        return torch.exp(-torch.square(height_error) / (sigma ** 2)) * landing_crouch_mask
+
     def _reward_after_jumping(self):
-        #跳跃落地之后的奖励函数
-        rew = torch.exp(-torch.sum(torch.abs(self.dof_pos-self.default_dof_pos),dim=1)/2)*(self.commands[:, 2] == 1)*(self.has_jumped)
-        return rew
+        # 落地缓冲结束后奖励恢复默认站姿。
+        pose_error = torch.sum(torch.square(self.dof_pos - self.default_dof_pos), dim=1)
+        return torch.exp(-pose_error / 2) * self._landing_recovery_mask() * (self.commands[:, 2] == 1)
+    
+    # def _reward_after_jumping(self):
+    #     #跳跃落地之后的奖励函数
+    #     rew = torch.exp(-torch.sum(torch.abs(self.dof_pos-self.default_dof_pos),dim=1)/2)*(self.commands[:, 2] == 1)*(self.has_jumped)
+    #     return rew
     
     def _reward_line_z(self):
         # 预备下蹲结束后再鼓励向上蹬伸。
@@ -1211,8 +1278,21 @@ class CC1_Spring_Jump_Robot(BaseTask):
         return rew 
     
     def _reward_base_height_stance(self):
+        # 起跳下蹲前约束初始站立高度，落地下蹲缓冲结束后约束恢复高度。
+        before_jump_mask = (self.commands[:, 2] == 0)
+        after_landing_mask = self._landing_recovery_mask()
+        before_jump_error = torch.abs(
+            self.root_states[:, 2] - self.cfg.rewards.before_jump_height
+        )
+        after_jump_error = torch.abs(
+            self.root_states[:, 2] - self.cfg.rewards.after_jump_height
+        )
+        return (
+            0.2 * before_jump_error * before_jump_mask
+            + after_jump_error * after_landing_mask
+        )
         #落地后的高度奖励和默认关节角度的奖励
-        return torch.abs((self.root_states[:, 2] - self.cfg.rewards.after_jump_height))*self.has_jumped + 0.2*torch.abs((self.root_states[:, 2] - self.cfg.rewards.before_jump_height))*(self.commands[:,2]==0) #效果最好
+        # return torch.abs((self.root_states[:, 2] - self.cfg.rewards.after_jump_height))*self.has_jumped + 0.2*torch.abs((self.root_states[:, 2] - self.cfg.rewards.before_jump_height))*(self.commands[:,2]==0) #效果最好
         # return torch.abs((self.root_states[:, 2] - 0.34))*self.has_jumped + 0.2*torch.abs((self.root_states[:, 2] - 0.30))*(self.commands[:,2]==0)
         # return torch.abs((self.root_states[:, 2] - 0.34))*self.has_jumped + 0.2*torch.abs((self.root_states[:, 2] - 0.34))*(self.commands[:,2]==0)
     
@@ -1224,6 +1304,12 @@ class CC1_Spring_Jump_Robot(BaseTask):
         # return torch.abs(self.dof_pos - self.default_dof_pos).sum(dim=1) * (self.commands[:,2]==1)
         # return torch.abs(self.dof_pos - self.default_dof_pos).sum(dim=1)
 
+    def _reward_flight_target_dof_pos(self):
+        high_flight_mask = self.root_states[:, 2] > self.cfg.rewards.flight_target_min_base_height
+        flight_mask = self.was_in_flight & (~self.has_jumped) & (self.commands[:, 2] == 1) & high_flight_mask
+        pose_error = torch.sum(torch.square(self.dof_pos - self.flight_target_dof_pos), dim=1)
+        return torch.exp(-pose_error / self.cfg.rewards.flight_target_dof_pos_sigma) * flight_mask
+
     def _reward_dof_hip_pos(self):
         #落地后的高度奖励和默认关节角度的奖励
         rew=torch.abs(self.dof_pos - self.default_dof_pos)
@@ -1233,6 +1319,20 @@ class CC1_Spring_Jump_Robot(BaseTask):
         #rewer=self.base_euler_xyz
         rew=torch.exp(-torch.abs(self.base_euler_xyz).sum(dim=1))
         return rew
+
+    def _reward_orientation_flight(self):
+        """奖励机器人在腾空阶段保持机身水平。"""
+        flight_mask = self.was_in_flight & (~self.has_jumped)
+        orientation_error = torch.abs(self.base_euler_xyz[:, :]).sum(dim=1)
+        return torch.exp(-orientation_error) * flight_mask
+    
+    def _reward_orientation_neg(self):
+        # Penalize non flat base orientation
+        return torch.abs(self.base_euler_xyz[:,:2]).sum(dim=1)
+    
+    def _reward_orientation_proj(self):
+        # Penalize non flat base orientation
+        return torch.sum(torch.square(self.projected_gravity[:, :2]), dim=1)
 
     def _reward_stand_pitch(self):
         # Penalize body pitch while the jump command has not been triggered.
@@ -1260,6 +1360,11 @@ class CC1_Spring_Jump_Robot(BaseTask):
 
     def _reward_action_rate(self):
         return torch.sum(torch.square(self.actions - self.last_actions), dim=1)
+    
+    def _reward_action_smoothness(self):
+        '''Penalize action smoothness'''
+        action_smoothness_cost = torch.sum(torch.square(self.actions - 2*self.last_actions + self.last_last_actions), dim=-1)
+        return action_smoothness_cost
     
     def _reward_collision(self):
         return torch.sum(1.*(torch.linalg.norm(self.contact_forces[:, self.penalised_contact_indices, :], dim=-1) > 0.1), dim=1)
@@ -1325,22 +1430,40 @@ class CC1_Spring_Jump_Robot(BaseTask):
         height_error = torch.abs(footpos_in_body_frame[:, :, 2] + self.cfg.rewards.feet_in_flight_height)
         # height_error = torch.abs(footpos_in_body_frame[:, :, 2] +0.24)
         return torch.sum(height_error, dim=1) *self.was_in_flight*(~self.has_jumped) *6
+
+    def _reward_hip_knee_angle_ratio(self):
+        """奖励每条腿满足 |Knee| = 2 * |HipY|。"""
+        hip_y_pos = torch.abs(self.dof_pos[:, [1, 4, 7, 10]])
+        knee_pos = torch.abs(self.dof_pos[:, [2, 5, 8, 11]])
+        ratio_error = knee_pos - 2.0 * hip_y_pos
+        return torch.exp(-torch.sum(torch.square(ratio_error), dim=1)) * self.was_in_flight * (~self.has_jumped)
     
     def _reward_feet_slip(self):
-        contact = self.contact_forces[:, self.feet_indices, 2] > 1.
-        contact_filt = torch.logical_or(contact, self.last_contacts)
-        self.last_contacts = contact
+        # contact = self.contact_forces[:, self.feet_indices, 2] > 1.
+        # contact_filt = torch.logical_or(contact, self.last_contacts)
+        # self.last_contacts = contact
         foot_velocities = torch.square(torch.norm(self.feet_vel[:, :, 0:2], dim=2).view(self.num_envs, -1))
-        rew_slip = torch.sum(contact_filt * foot_velocities, dim=1)
-        return rew_slip * (self.commands[:, 2] == 0)
-        # return rew_slip
+        rew_slip = torch.sum(self.contact_filt * foot_velocities, dim=1)
+        stance_mask = (self.commands[:, 2] == 0) | self.has_jumped
+        # return rew_slip * stance_mask
+        return rew_slip
+
+    def _reward_landing_foot_position(self):
+        """惩罚落地后脚掌在水平面内偏离各自的首次落地点。"""
+        foot_xy_error = self.feet_pos[:, :, :2] - self.landing_feet_pos
+        per_foot_error = torch.sum(torch.square(foot_xy_error), dim=2)
+        return torch.sum(
+            per_foot_error * self.landing_feet_recorded.float(),
+            dim=1
+        )
     
     def _reward_before_setting_foot_contact(self):
         """
         静止指令时奖励四脚同时着地
         """
         # ----- 静止指令判断 -----
-        is_stand_still = (self.commands[:, 2] == 0)
+        # is_stand_still = (self.commands[:, 2] == 0) | ((self.commands[:, 2] == 1) & self.has_jumped)
+        is_stand_still = (self.commands[:, 2] == 0) | self._jump_prepare_mask() | self.has_jumped 
 
         # ----- 接触检测 -----
         contact = self.contact_forces[:, self.feet_indices, 2] > 1.0
