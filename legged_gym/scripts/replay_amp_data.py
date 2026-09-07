@@ -59,6 +59,8 @@ def play(args):
         ) >= env.amp_loader.trajectory_lens[traj_idx]:
             traj_idx += 1
             t = 0
+            if traj_idx >= len(env.amp_loader.trajectory_lens):
+                traj_idx = 0
         else:
             t += env.dt
 

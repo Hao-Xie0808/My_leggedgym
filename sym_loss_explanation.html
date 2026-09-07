@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lite3 DreamWaQ 对称损失到底约束什么？</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --paper: #ffffff;
+      --ink: #182230;
+      --muted: #596579;
+      --line: #d9e1ec;
+      --blue: #246bfd;
+      --blue-soft: #eaf1ff;
+      --red: #d84040;
+      --red-soft: #fff0f0;
+      --green: #17845c;
+      --green-soft: #eaf8f2;
+      --orange: #bd6500;
+      --orange-soft: #fff6e9;
+      --purple: #7553d6;
+      --shadow: 0 14px 40px rgba(32, 53, 85, .09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 10% 0%, #e9f1ff 0, transparent 29rem),
+        var(--bg);
+      font-family: Inter, "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+      line-height: 1.72;
+    }
+    main { width: min(1120px, calc(100% - 32px)); margin: 38px auto 80px; }
+    header {
+      padding: 42px;
+      border: 1px solid #d8e4f6;
+      border-radius: 24px;
+      background: linear-gradient(130deg, #fff, #f1f6ff);
+      box-shadow: var(--shadow);
+    }
+    h1 { margin: 0 0 14px; font-size: clamp(28px, 4.5vw, 48px); line-height: 1.2; }
+    h2 { margin: 0 0 18px; font-size: 25px; line-height: 1.35; }
+    h3 { margin: 22px 0 9px; font-size: 18px; }
+    p { margin: 9px 0; }
+    .lead { max-width: 900px; color: #35445a; font-size: 18px; }
+    .answer {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-left: 5px solid var(--blue);
+      border-radius: 10px;
+      background: var(--blue-soft);
+      font-size: 18px;
+    }
+    section {
+      margin-top: 24px;
+      padding: 30px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--paper);
+      box-shadow: 0 8px 24px rgba(32, 53, 85, .055);
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .card { padding: 19px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcfe; }
+    .good { border-color: #a7dbc8; background: var(--green-soft); }
+    .bad { border-color: #efbcbc; background: var(--red-soft); }
+    .warn { border-color: #efd09d; background: var(--orange-soft); }
+    .tag {
+      display: inline-block;
+      margin-right: 7px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #e7edf6;
+      color: #3d4c62;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .formula {
+      margin: 18px 0;
+      padding: 20px;
+      overflow-x: auto;
+      border: 1px solid #cbd9ef;
+      border-radius: 13px;
+      background: #f5f8fd;
+      color: #15284a;
+      font: 600 17px/1.7 "JetBrains Mono", Consolas, monospace;
+      text-align: center;
+    }
+    code {
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #eef2f7;
+      font-family: "JetBrains Mono", Consolas, monospace;
+    }
+    pre {
+      margin: 12px 0;
+      padding: 18px;
+      overflow-x: auto;
+      border-radius: 12px;
+      background: #172233;
+      color: #e8eef7;
+      font: 14px/1.65 "JetBrains Mono", Consolas, monospace;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 15px; }
+    th, td { padding: 12px 11px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: #edf3fb; }
+    tr:nth-child(even) td { background: #fafbfd; }
+    .flow {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      align-items: stretch;
+      gap: 10px;
+      margin: 20px 0;
+    }
+    .flow-box {
+      display: grid;
+      place-items: center;
+      min-height: 105px;
+      padding: 14px;
+      border: 2px solid #b9cbed;
+      border-radius: 14px;
+      background: #f5f8ff;
+      text-align: center;
+    }
+    .arrow { align-self: center; color: var(--blue); font-size: 28px; font-weight: 800; }
+    .robot-wrap {
+      display: grid;
+      grid-template-columns: 1fr 110px 1fr;
+      align-items: center;
+      gap: 16px;
+      margin: 20px auto;
+      max-width: 820px;
+    }
+    .robot {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 12px;
+      min-height: 245px;
+    }
+    .body {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      display: grid;
+      place-items: center;
+      border: 3px solid #5f6f86;
+      border-radius: 22px;
+      background: #e8edf4;
+      text-align: center;
+      font-weight: 800;
+    }
+    .foot {
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      color: #fff;
+      font-weight: 800;
+      min-height: 78px;
+    }
+    .left { background: var(--blue); }
+    .right { background: var(--red); }
+    .mirror {
+      position: relative;
+      height: 265px;
+      border-radius: 50%;
+      background: linear-gradient(90deg, transparent 48%, var(--purple) 48%, var(--purple) 52%, transparent 52%);
+    }
+    .mirror::after {
+      content: "左右镜像平面\A y = 0";
+      white-space: pre;
+      position: absolute;
+      top: 92px;
+      left: 50%;
+      width: 104px;
+      transform: translateX(-50%);
+      padding: 8px 4px;
+      border-radius: 8px;
+      background: #f3efff;
+      color: #5035a6;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+    }
+    .timeline { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; margin: 18px 0; }
+    .phase { padding: 18px; border: 2px solid var(--line); border-radius: 14px; text-align: center; }
+    .swing { color: var(--orange); font-weight: 800; }
+    .stance { color: var(--green); font-weight: 800; }
+    ul, ol { padding-left: 24px; }
+    .small { color: var(--muted); font-size: 14px; }
+    .yes { color: var(--green); font-weight: 800; }
+    .no { color: var(--red); font-weight: 800; }
+    footer { margin-top: 24px; color: var(--muted); text-align: center; font-size: 13px; }
+    @media (max-width: 820px) {
+      header, section { padding: 22px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .flow { grid-template-columns: 1fr; }
+      .arrow { transform: rotate(90deg); justify-self: center; }
+      .robot-wrap { grid-template-columns: 1fr; }
+      .mirror { height: 80px; transform: rotate(90deg); }
+      .mirror::after { transform: translateX(-50%) rotate(-90deg); top: 5px; }
+      .timeline { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag">Lite3</span><span class="tag">DreamWaQ</span><span class="tag">sym_loss</span>
+    <h1>这里的“对称”到底是什么对称？</h1>
+    <p class="lead">当前实现约束的是：把机器人当前状态和历史状态沿身体前后方向的中轴面做一次<strong>左右空间镜像</strong>后，策略输出也应当做相应的左右镜像。</p>
+    <div class="answer">
+      <strong>一句话答案：</strong>这是“同一时刻、两个左右镜像场景之间的策略等变性”，不是直接比较真实轨迹中这一次和下一次抬腿，也不是强制同一时刻左右腿动作数值相等。
+    </div>
+  </header>
+
+  <section>
+    <h2>1. 镜像平面在哪里？</h2>
+    <p>采用机器人身体坐标系，通常令 <code>x</code> 指向前方、<code>y</code> 指向左侧、<code>z</code> 指向上方。左右镜像就是关于机器人矢状面 <code>y = 0</code> 反射：</p>
+    <div class="formula">(x, y, z) → (x, −y, z)</div>
+    <div class="robot-wrap">
+      <div class="robot">
+        <div class="foot left">FL<br>左前</div><div class="body">机器人 A<br>原始状态<br><small>前方 ↑</small></div><div class="foot right">FR<br>右前</div>
+        <div class="foot left">HL<br>左后</div><div class="foot right">HR<br>右后</div>
+      </div>
+      <div class="mirror"></div>
+      <div class="robot">
+        <div class="foot left">FL<br>对应原 FR</div><div class="body">机器人 B<br>镜像状态<br><small>前方 ↑</small></div><div class="foot right">FR<br>对应原 FL</div>
+        <div class="foot left">HL<br>对应原 HR</div><div class="foot right">HR<br>对应原 HL</div>
+      </div>
+    </div>
+    <div class="card good">
+      <strong>腿的空间对应关系：</strong>
+      <code>FL ↔ FR</code>，<code>HL ↔ HR</code>。它不是直接定义 <code>FL ↔ HR</code>。
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 它约束的是“不变性”还是“等变性”？</h2>
+    <div class="grid-2">
+      <div class="card bad">
+        <h3>不是：动作保持不变</h3>
+        <p class="no">π(M(o)) = π(o)</p>
+        <p>左右镜像后，左腿和右腿的职责已经互换，动作当然不能原封不动。</p>
+      </div>
+      <div class="card good">
+        <h3>而是：动作跟着镜像</h3>
+        <p class="yes">π(M<sub>o</sub>(o)) = M<sub>a</sub>(π(o))</p>
+        <p>这在数学上叫<strong>镜像等变性</strong>：输入怎么变换，输出就按对应规则变换。</p>
+      </div>
+    </div>
+    <p>当前代码实际把镜像动作再变换回原动作坐标，然后与原动作比较：</p>
+    <div class="formula">
+      L<sub>sym</sub> = mean[( π(o, H) − M<sub>a</sub>(π(M<sub>o</sub>o, M<sub>H</sub>H)) )²]
+    </div>
+    <p class="small">因为左右镜像做两次会恢复原值，所以这里的 <code>M<sub>a</sub></code> 同时也是它自己的逆变换。</p>
+  </section>
+
+  <section>
+    <h2>3. 一次对称损失是怎样算出来的？</h2>
+    <div class="flow">
+      <div class="flow-box"><strong>真实样本</strong><br>当前观测 o<sub>t</sub><br>截止o<sub>t−1</sub>的5帧历史 H<sub>t−1</sub></div>
+      <div class="arrow">→</div>
+      <div class="flow-box"><strong>生成镜像样本</strong><br>M<sub>o</sub>(o<sub>t</sub>)<br>M<sub>H</sub>(H<sub>t−1</sub>)</div>
+      <div class="arrow">→</div>
+      <div class="flow-box"><strong>同一个策略运行两次</strong><br>原动作 μ<br>镜像场景动作 μ′</div>
+    </div>
+    <ol>
+      <li>从 PPO mini-batch 取出当前45维观测和225维历史。</li>
+      <li>把当前观测左右镜像。</li>
+      <li>把225维历史拆成5个45维帧，每一帧都做同样镜像，时间顺序不变。</li>
+      <li>原历史和镜像历史分别经过同一个 CENet。</li>
+      <li>为了不把VAE的随机采样差异当成“不对称”，对称项使用 <code>mean_vel + mean_latent</code> 的确定性编码。</li>
+      <li>actor分别计算原场景和镜像场景动作。</li>
+      <li>把镜像场景动作映射回原腿编号，计算均方误差。</li>
+    </ol>
+    <div class="card warn">
+      <strong>重要：</strong>镜像样本是训练时根据真实样本合成的数据增强。算法不需要仿真器真的再创建一台镜像机器人。
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 当前45维观测具体怎样镜像？</h2>
+    <p>排列数组的语义是：<code>mirror[i] = sign × original[source_index]</code>。例如 <code>-12</code> 表示取原观测第12维并变号；<code>-0.0001</code> 专门表示“取第0维并变号”。</p>
+    <table>
+      <thead><tr><th>观测范围</th><th>物理量</th><th>左右镜像规则</th><th>原因</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>0–2</td><td>机身角速度 (ωx, ωy, ωz)</td>
+          <td>(−ωx, ωy, −ωz)</td><td>角速度是轴向量；左右反射时滚转和偏航方向反转。</td>
+        </tr>
+        <tr>
+          <td>3–5</td><td>机身坐标投影重力 (gx, gy, gz)</td>
+          <td>(gx, −gy, gz)</td><td>重力是普通方向向量；左右分量变号。</td>
+        </tr>
+        <tr>
+          <td>6–8</td><td>命令 (vx, vy, yaw_rate)</td>
+          <td>(vx, −vy, −yaw_rate)</td><td>前进方向不变，侧向速度和偏航方向反转。</td>
+        </tr>
+        <tr>
+          <td>9–20</td><td>12维关节位置</td>
+          <td>FL↔FR，HL↔HR；HipX变号</td><td>左右腿互换；绕身体x轴的外展/内收方向反转。</td>
+        </tr>
+        <tr>
+          <td>21–32</td><td>12维关节速度</td>
+          <td>与关节位置使用相同映射</td><td>对应关节和转动正方向必须同时改变。</td>
+        </tr>
+        <tr>
+          <td>33–44</td><td>上一时刻12维动作</td>
+          <td>与当前动作使用相同映射</td><td>上一动作也是策略状态的一部分，不能漏掉。</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>单个关节块的示例</h3>
+    <pre>原始关节顺序：
+[FL_HipX, FL_HipY, FL_Knee, FR_HipX, FR_HipY, FR_Knee, ...]
+
+镜像之后：
+[-FR_HipX, FR_HipY, FR_Knee, -FL_HipX, FL_HipY, FL_Knee, ...]</pre>
+    <p>因此它并不是要求 <code>FL_action == FR_action</code>。正确说法是：在状态也被镜像之后，FL的策略响应应当对应原场景中FR的响应，HipX还要考虑符号。</p>
+  </section>
+
+  <section>
+    <h2>5. 你的理解：“这次 FL+HR，下一次 FR+HL”对不对？</h2>
+    <div class="timeline">
+      <div class="phase">
+        <strong>真实轨迹时刻 t</strong><br>
+        <span class="swing">FL + HR 抬起</span><br>
+        <span class="stance">FR + HL 支撑</span>
+      </div>
+      <div class="arrow">→ T/2 →</div>
+      <div class="phase">
+        <strong>真实轨迹时刻 t + T/2</strong><br>
+        <span class="swing">FR + HL 抬起</span><br>
+        <span class="stance">FL + HR 支撑</span>
+      </div>
+    </div>
+    <p>这是典型小跑的<strong>半周期时间对称</strong>。它涉及两个真实时刻，需要知道步态周期 <code>T</code> 或相位。</p>
+    <div class="timeline">
+      <div class="phase">
+        <strong>原始场景 o<sub>t</sub></strong><br>
+        <span class="swing">FL + HR 抬起</span>
+      </div>
+      <div class="arrow">→ 左右镜像 →</div>
+      <div class="phase">
+        <strong>合成镜像场景 M(o<sub>t</sub>)</strong><br>
+        <span class="swing">FR + HL 抬起</span>
+      </div>
+    </div>
+    <p>这是当前损失的<strong>同一时刻空间镜像</strong>。右侧是根据左侧合成的镜像样本，并不是仿真里真正的下一时刻。</p>
+    <table>
+      <thead><tr><th>问题</th><th>当前 sym_loss</th><th>半周期步态对称</th></tr></thead>
+      <tbody>
+        <tr><td>比较对象</td><td>原状态与它的合成镜像状态</td><td>真实的 t 与 t+T/2</td></tr>
+        <tr><td>是否需要步态相位</td><td>不需要</td><td>通常需要</td></tr>
+        <tr><td>是否使用下一时刻观测</td><td>不使用</td><td>需要保存跨时间数据</td></tr>
+        <tr><td>腿映射</td><td>FL↔FR，HL↔HR</td><td>结果上可把 FL+HR 相位对应到 FR+HL 相位</td></tr>
+        <tr><td>直接保证对角腿交替吗</td><td><span class="no">不直接保证</span></td><td><span class="yes">可以直接约束</span></td></tr>
+      </tbody>
+    </table>
+    <div class="answer">
+      所以你的说法<strong>抓住了镜像后对角组合会互换这一点</strong>，但“下次”两个字不属于当前损失。准确表达应是：<br>
+      <strong>如果当前状态中 FL+HR 抬起，那么这个状态的左右镜像版本中应是 FR+HL 抬起，策略对两种状态的输出应互为镜像。</strong>
+    </div>
+  </section>
+
+  <section>
+    <h2>6. 一个具体数值例子</h2>
+    <p>假设某个原始状态下，actor给出简化动作：</p>
+    <pre>原场景动作：
+FL = [ +0.20, -0.50, +0.80 ]
+FR = [ -0.10, -0.40, +0.70 ]
+HL = [ +0.15, -0.60, +0.90 ]
+HR = [ -0.12, -0.55, +0.85 ]</pre>
+    <p>那么理想的镜像场景动作应该接近：</p>
+    <pre>镜像场景动作：
+FL ≈ [ -HR? ]  ← 错误，前后不能交换
+
+正确：
+FL ≈ [ -FR_HipX, FR_HipY, FR_Knee ]
+FR ≈ [ -FL_HipX, FL_HipY, FL_Knee ]
+HL ≈ [ -HR_HipX, HR_HipY, HR_Knee ]
+HR ≈ [ -HL_HipX, HL_HipY, HL_Knee ]</pre>
+    <p>注意这里只交换左右，不交换前后。对角组合发生互换，是因为 <code>FL→FR</code> 且 <code>HR→HL</code> 的组合结果，而不是因为算法定义了 <code>FL↔HR</code>。</p>
+  </section>
+
+  <section>
+    <h2>7. 它能带来什么，不能带来什么？</h2>
+    <div class="grid-2">
+      <div class="card good">
+        <h3>它倾向于改善</h3>
+        <ul>
+          <li>减少策略无理由的左腿/右腿偏置。</li>
+          <li>让向左和向右运动的策略响应更加一致。</li>
+          <li>用一个真实样本同时学习其左右镜像版本，提高样本利用率。</li>
+          <li>让左右结构相同的机器人更充分利用自身物理先验。</li>
+        </ul>
+      </div>
+      <div class="card bad">
+        <h3>它不直接保证</h3>
+        <ul>
+          <li>一定形成小跑，而不是其他步态。</li>
+          <li>FL+HR与FR+HL严格相隔半个周期。</li>
+          <li>左右足接触时间完全相同。</li>
+          <li>在单个不对称台阶边缘上仍必须做完全对称动作。</li>
+        </ul>
+      </div>
+    </div>
+    <p>对角小跑主要还来自 AMP示范、步态相关奖励、速度跟踪、动力学和历史状态。当前对称损失提供的是左右空间先验。</p>
+  </section>
+
+  <section>
+    <h2>8. 为什么楼梯上仍然可以使用？</h2>
+    <p>它不是要求机器人在一个具体的不对称局部状态中让左右腿做相同动作，而是要求：</p>
+    <div class="formula">如果整个状态也左右翻转，动作响应应当一起左右翻转。</div>
+    <p>若训练地形和命令分布总体上左右对称，这个先验通常合理。但局部台阶、接触误差、AMP数据偏置可能产生真实的不对称需求，所以当前配置把 <code>sym_coef</code> 设为 <code>0.1</code>，将它作为软约束，而不是不可违反的硬规则。</p>
+  </section>
+
+  <section>
+    <h2>9. 最终结论</h2>
+    <div class="card good">
+      <p><strong>当前实现：</strong>左右空间镜像等变性。</p>
+      <p><strong>空间映射：</strong>FL↔FR，HL↔HR；相关向量分量和HipX符号随镜像改变。</p>
+      <p><strong>时间关系：</strong>不读取 t+T/2，不直接约束“下一次”抬哪两条腿。</p>
+      <p><strong>与小跑的联系：</strong>FL+HR经过左右镜像会变成FR+HL，因此可间接支持左右均衡的对角小跑，但不能代替步态相位约束。</p>
+    </div>
+  </section>
+
+  <footer>
+    本页对应 My_leggedgym 当前 Lite3_Stairs_config.py 与 PPO_DreamWaQ_Sym 实现。
+  </footer>
+</main>
+</body>
+</html>

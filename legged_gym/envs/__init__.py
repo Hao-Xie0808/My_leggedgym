@@ -33,7 +33,27 @@ from .base.legged_robot import LeggedRobot
 from legged_gym.envs.GO2_Trot.GO2_Stairs import GO2_Stairs_Robot
 from legged_gym.envs.GO2_Trot.GO2_Stairs_config import GO2_Stairs_Cfg_Yu,GO2_Stairs_PPO_Yu
 
+from legged_gym.envs.CC1_Trot.CC1_Stairs import CC1_Stairs_Robot
+from legged_gym.envs.CC1_Trot.CC1_flat_config import CC1_Flat_Cfg, CC1_Flat_PPO
+
+from legged_gym.envs.CC1_Trot.CC1_Stairs_wtw import CC1_Stairs_WTW_Robot
+from legged_gym.envs.CC1_Trot.CC1_flat_wtw_config import CC1_Flat_WTW_Cfg, CC1_Flat_WTW_PPO
+from legged_gym.envs.CC1_Trot.CC1_flat_wtw_run_config import CC1_Flat_RUN_Cfg, CC1_Flat_RUN_PPO
+
+from legged_gym.envs.Lite3_Trot.Lite3_Stairs import Lite3_Stairs_Robot
+from legged_gym.envs.Lite3_Trot.test import TEST_Stairs_Robot
+from legged_gym.envs.Lite3_Trot.Lite3_Stairs_config import Lite3_Stairs_Cfg, Lite3_Stairs_PPO
+from legged_gym.envs.Lite3_Trot.Lite3_flat_config import Lite3_Flat_Cfg, Lite3_Flat_PPO
+from legged_gym.envs.Lite3_Trot.Lite3_New_Stairs_config import Lite3_New_Stairs_Cfg, Lite3_New_Stairs_PPO
+
 import os
 from legged_gym.utils.task_registry import task_registry
 
 task_registry.register( "go2_amp_vae", GO2_Stairs_Robot, GO2_Stairs_Cfg_Yu(), GO2_Stairs_PPO_Yu())
+task_registry.register( "cc1_amp_vae", CC1_Stairs_Robot, CC1_Flat_Cfg(), CC1_Flat_PPO())
+task_registry.register( "cc1_amp_wtw_vae", CC1_Stairs_WTW_Robot, CC1_Flat_WTW_Cfg(), CC1_Flat_WTW_PPO())
+task_registry.register( "cc1_amp_run_vae", CC1_Stairs_WTW_Robot, CC1_Flat_RUN_Cfg(), CC1_Flat_RUN_PPO())
+task_registry.register( "lite3_amp_vae", Lite3_Stairs_Robot, Lite3_Stairs_Cfg(), Lite3_Stairs_PPO())
+task_registry.register( "lite3_amp_vae_flat", Lite3_Stairs_Robot, Lite3_Flat_Cfg(), Lite3_Flat_PPO())
+task_registry.register( "lite3_amp_vae_test", TEST_Stairs_Robot, Lite3_Stairs_Cfg(), Lite3_Stairs_PPO())
+task_registry.register( "lite3_new_amp_vae", Lite3_Stairs_Robot, Lite3_New_Stairs_Cfg(), Lite3_New_Stairs_PPO())

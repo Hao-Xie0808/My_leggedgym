@@ -36,7 +36,7 @@ import statistics
 from torch.utils.tensorboard import SummaryWriter
 import torch
 
-from rsl_rl.algorithms import PPO_DreamWaQ
+from rsl_rl.algorithms import PPO_DreamWaQ, PPO_DreamWaQ_Sym
 from rsl_rl.modules import ActorCriticDreamWaQ
 from rsl_rl.env import VecEnv
 from rsl_rl.algorithms.amp_discriminator import AMPDiscriminator
@@ -74,12 +74,30 @@ class DreamWaQRunner:
         discriminator = AMPDiscriminator(
             amp_data.observation_dim * 2,
             train_cfg['runner']['amp_reward_coef'],
-            train_cfg['runner']['amp_discr_hidden_dims'], device
+            train_cfg['runner']['amp_discr_hidden_dims'], device,
+            train_cfg['runner']['amp_task_reward_lerp']
             ).to(self.device)
         min_std = (
             torch.tensor(self.cfg["min_normalized_std"], device=self.device) *
             (torch.abs(self.env.dof_pos_limits[:, 1] - self.env.dof_pos_limits[:, 0])))
-        self.alg=PPO_DreamWaQ(actor_critic, discriminator, amp_data, amp_normalizer, min_std, device=self.device, **self.alg_cfg)
+        algorithm_classes = {
+            "PPO_DreamWaQ": PPO_DreamWaQ,
+            "PPO_DreamWaQ_Sym": PPO_DreamWaQ_Sym,
+        }
+        algorithm_name = self.cfg.get("algorithm_class_name", "PPO_DreamWaQ")
+        if algorithm_name not in algorithm_classes:
+            available_algorithms = ", ".join(sorted(algorithm_classes))
+            raise ValueError(
+                f"Unsupported algorithm_class_name '{algorithm_name}'. "
+                f"Available algorithms: {available_algorithms}"
+            )
+        algorithm_class = algorithm_classes[algorithm_name]
+        print(f"Using DreamWaQ algorithm: {algorithm_name}")
+        self.alg=algorithm_class(
+            actor_critic, discriminator, amp_data, amp_normalizer, min_std,
+            device=self.device,
+            **self.alg_cfg
+        )
         self.num_steps_per_env = self.cfg["num_steps_per_env"]
         self.save_interval = self.cfg["save_interval"]
 
@@ -136,7 +154,9 @@ class DreamWaQRunner:
                     # print(amp_obs.shape, next_amp_obs_with_term.shape, rewards.shape, dones.shape, infos.keys())
                     rewards,amp_rewards = self.alg.discriminator.predict_amp_reward(amp_obs, next_amp_obs_with_term, rewards, normalizer=self.alg.amp_normalizer)
                     amp_obs = torch.clone(next_amp_obs)
-                    self.alg.process_env_step(rewards, dones, infos, next_amp_obs_with_term)
+                    self.alg.process_env_step(
+                        rewards, dones, infos, next_amp_obs_with_term
+                    )
                     if self.log_dir is not None:
                         # Book keeping
                         if 'episode' in infos:
@@ -157,6 +177,11 @@ class DreamWaQRunner:
                 self.alg.compute_returns(critic_obs)
             mean_value_loss, mean_surrogate_loss, mean_vae_loss,mean_vel_estimation_loss, \
             mean_recon_loss, mean_kl_loss,mean_amp_loss, mean_grad_pen_loss, mean_policy_pred, mean_expert_pred= self.alg.update()
+            # The regular PPO_DreamWaQ algorithm has no symmetry objective.
+            # Keep this as None so logging does not invent a zero-valued loss.
+            mean_sym_loss = None
+            if getattr(self.alg, "sym_loss", False):
+                mean_sym_loss = self.alg.sym_coef * self.alg.mean_sym_loss
             stop = time.time()
             learn_time = stop - start
             if self.log_dir is not None:
@@ -198,6 +223,13 @@ class DreamWaQRunner:
         self.writer.add_scalar('Loss/mean_recon_loss', locs['mean_recon_loss'], locs['it'])
         self.writer.add_scalar('Loss/AMP', locs['mean_amp_loss'], locs['it'])
         self.writer.add_scalar('Loss/AMP_grad', locs['mean_grad_pen_loss'], locs['it'])
+        symmetry_string = ""
+        if locs['mean_sym_loss'] is not None:
+            self.writer.add_scalar('Loss/symmetry', locs['mean_sym_loss'], locs['it'])
+            symmetry_string = (
+                f"{'Symmetry loss (weighted):':>{pad}} "
+                f"{locs['mean_sym_loss']:.4f}\n"
+            )
         self.writer.add_scalar('Loss/learning_rate', self.alg.learning_rate, locs['it'])
         self.writer.add_scalar('Policy/mean_noise_std', mean_std.item(), locs['it'])
         self.writer.add_scalar('Perf/total_fps', fps, locs['it'])
@@ -224,6 +256,7 @@ class DreamWaQRunner:
                           f"""{'VAE KL Divergence Loss:':>{pad}} {locs['mean_kl_loss']:.4f}\n"""
                           f"""{'AMP loss:':>{pad}} {locs['mean_amp_loss']:.4f}\n"""
                           f"""{'AMP grad pen loss:':>{pad}} {locs['mean_grad_pen_loss']:.4f}\n"""
+                          f"""{symmetry_string}"""
                           f"""{'AMP mean policy pred:':>{pad}} {locs['mean_policy_pred']:.4f}\n"""
                           f"""{'AMP mean expert pred:':>{pad}} {locs['mean_expert_pred']:.4f}\n"""
                           f"""{'Mean action noise std:':>{pad}} {mean_std.item():.2f}\n"""
@@ -239,6 +272,7 @@ class DreamWaQRunner:
                           f"""{'Value function loss:':>{pad}} {locs['mean_value_loss']:.4f}\n"""
                           f"""{'Surrogate loss:':>{pad}} {locs['mean_surrogate_loss']:.4f}\n"""
                           f"""{'vae function loss:':>{pad}} {locs['mean_vae_loss']:.4f}\n"""
+                          f"""{symmetry_string}"""
                           f"""{'Mean action noise std:':>{pad}} {mean_std.item():.2f}\n""")
                         #   f"""{'Mean reward/step:':>{pad}} {locs['mean_reward']:.2f}\n"""
                         #   f"""{'Mean episode length/episode:':>{pad}} {locs['mean_trajectory_length']:.2f}\n""")

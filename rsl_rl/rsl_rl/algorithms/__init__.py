@@ -29,3 +29,4 @@
 # Copyright (c) 2021 ETH Zurich, Nikita Rudin
 
 from .ppo_dreamwaq import PPO_DreamWaQ
+from .ppo_dreamwaq_sym import PPO_DreamWaQ_Sym

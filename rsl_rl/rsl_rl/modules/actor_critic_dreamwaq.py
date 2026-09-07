@@ -129,6 +129,7 @@ class ActorCriticDreamWaQ(nn.Module):
         _,_,_,latent= self.vae.cenet_forward(obs_history)
         mean_vel,logvar_vel,mean_latent,logvar_latent=latent
         observations = torch.cat((mean_vel,mean_latent,observations),dim=-1)
+        # observations = torch.cat((mean_vel,observations),dim=-1)
         actions_mean = self.actor(observations)
         return actions_mean
 

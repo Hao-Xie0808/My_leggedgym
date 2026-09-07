@@ -1,0 +1,115 @@
+{
+  "format": "legged_mpc_amp_isaacgym_json",
+  "fps": 50.0,
+  "frame_duration": 0.02,
+  "frame_dim": 61,
+  "frame_layout": {
+    "root_pos": [
+      0,
+      3
+    ],
+    "root_rot": [
+      3,
+      7
+    ],
+    "joint_pos": [
+      7,
+      19
+    ],
+    "tar_toe_pos_local": [
+      19,
+      31
+    ],
+    "linear_vel": [
+      31,
+      34
+    ],
+    "angular_vel": [
+      34,
+      37
+    ],
+    "joint_vel": [
+      37,
+      49
+    ],
+    "tar_toe_vel_local": [
+      49,
+      61
+    ]
+  },
+  "quaternion_order": "xyzw",
+  "root_velocity_frame": "body",
+  "toe_kinematics": "analytic",
+  "robot_type": "go2",
+  "toe_position_frame": "body",
+  "toe_velocity_frame": "body_relative",
+  "source_leg_order": [
+    "LF",
+    "LH",
+    "RF",
+    "RH"
+  ],
+  "target_leg_order": [
+    "FL",
+    "FR",
+    "RL",
+    "RR"
+  ],
+  "joint_order": [
+    "FL_HAA",
+    "FL_HFE",
+    "FL_KFE",
+    "FR_HAA",
+    "FR_HFE",
+    "FR_KFE",
+    "RL_HAA",
+    "RL_HFE",
+    "RL_KFE",
+    "RR_HAA",
+    "RR_HFE",
+    "RR_KFE"
+  ],
+  "remap_to_isaacgym": true,
+  "notes": [
+    "Files are JSON motions with Frames, MotionWeight, and FrameDuration for the attached AMPLoader.",
+    "Missing toe position/velocity fields are reconstructed with Unitree-style analytic FK when toe_kinematics is analytic.",
+    "The attached loader uses motion_data[:, ROOT_ROT_END_IDX:JOINT_VEL_END_IDX] for AMP observations, so toe velocity is not used by that path."
+  ],
+  "motions": [
+    {
+      "name": "trot_auto_0000",
+      "source_file": "trot_auto_0000.csv",
+      "motion_file": "trot_auto_0000.json",
+      "num_frames": 1734,
+      "frame_dim": 61
+    },
+    {
+      "name": "trot_auto_0001",
+      "source_file": "trot_auto_0001.csv",
+      "motion_file": "trot_auto_0001.json",
+      "num_frames": 1238,
+      "frame_dim": 61
+    },
+    {
+      "name": "trot_auto_0002",
+      "source_file": "trot_auto_0002.csv",
+      "motion_file": "trot_auto_0002.json",
+      "num_frames": 1295,
+      "frame_dim": 61
+    },
+    {
+      "name": "trot_auto_0003",
+      "source_file": "trot_auto_0003.csv",
+      "motion_file": "trot_auto_0003.json",
+      "num_frames": 1295,
+      "frame_dim": 61
+    },
+    {
+      "name": "trot_auto_0004",
+      "source_file": "trot_auto_0004.csv",
+      "motion_file": "trot_auto_0004.json",
+      "num_frames": 1295,
+      "frame_dim": 61
+    }
+  ]
+}

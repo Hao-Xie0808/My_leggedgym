@@ -34,7 +34,7 @@ import os
 import isaacgym
 from legged_gym.envs import *
 from legged_gym.utils import  get_args, export_policy_as_jit, task_registry, Logger
-from legged_gym.utils.helpers import class_to_dict,export_policy_as_dwaq
+from legged_gym.utils.helpers import class_to_dict,export_policy_as_dwaq, export_policy_as_dwaq_
 
 import numpy as np
 import torch
@@ -48,6 +48,7 @@ def play(args):
 
     # override some parameters for testing
     env_cfg.env.num_envs = min(env_cfg.env.num_envs, 50)
+    env_cfg.terrain.mesh_type = 'plane'
     env_cfg.terrain.num_rows = 5
     env_cfg.terrain.num_cols = 5
     env_cfg.terrain.curriculum = False
@@ -60,14 +61,20 @@ def play(args):
     obs,obs_hist,_= env.get_observations()
     # load policy
     train_cfg.runner.resume = True
-    ppo_runner, train_cfg = task_registry.make_alg_runner(env=env, name=args.task, args=args, train_cfg=train_cfg)
+    # ppo_runner, train_cfg = task_registry.make_alg_runner(env=env, name=args.task, args=args, train_cfg=train_cfg)
+    ppo_runner, train_cfg = task_registry.make_alg_runner(env=env, name=args.task, args=args, train_cfg=train_cfg, save_cfg=False)
+
     policy = ppo_runner.get_inference_policy(device=env.device)
     
     # export policy as a jit module (used to run it from C++)
     if EXPORT_POLICY:
-        path = os.path.join(LEGGED_GYM_ROOT_DIR, 'logs', train_cfg.runner.experiment_name, 'exported', 'policies')
-        export_policy_as_dwaq(ppo_runner.alg.actor_critic,path)
-        print('Exported policy as jit script to: ', path)
+        # path = os.path.join(LEGGED_GYM_ROOT_DIR, 'logs', train_cfg.runner.experiment_name, 'exported', 'policies')
+        path = os.path.join(LEGGED_GYM_ROOT_DIR, 'logs', train_cfg.runner.experiment_name, train_cfg.runner.load_run, 'exported')
+
+        # export_policy_as_dwaq(ppo_runner.alg.actor_critic,path)
+        # print('Exported policy as jit script to: ', path)
+        export_policy_as_dwaq_(ppo_runner.alg.actor_critic,path)
+        print('Exported policy as onnx script to: ', path)
 
     logger = Logger(env.dt)
     robot_index = 0 # which robot is used for logging
@@ -78,13 +85,15 @@ def play(args):
     camera_vel = np.array([1., 1., 0.])
     camera_direction = np.array(env_cfg.viewer.lookat) - np.array(env_cfg.viewer.pos)
     img_idx = 0
-    env.commands[:, 0]=1.0
-    env.commands[:, 1]=0.
-    env.commands[:, 2]=0.
+    # env.commands[:, 0]=0.5
+    # env.commands[:, 1]=0.
+    # env.commands[:, 2]=0.
     for i in range(10*int(env.max_episode_length)):
-        env.commands[:, 0]=-1.0
+        env.commands[:, 0]=1.
         env.commands[:, 1]=0.
         env.commands[:, 2]=0.
+        # env.commands[:, 3]=0.
+        # print("command:", env.commands[0, :])
         actions = policy(obs.detach(),obs_hist.detach())
         obs, _,  obs_hist,_, rews, dones, infos,_,_ = env.step(actions.detach())
         if RECORD_FRAMES:
@@ -98,31 +107,42 @@ def play(args):
 
         if i < stop_state_log:
             logger.log_states(
+                # {
+                #     'dof_pos_target': actions[robot_index, joint_index].item() * env.cfg.control.action_scale,
+                #     'dof_pos': env.dof_pos[robot_index, joint_index].item(),
+                #     'dof_vel': env.dof_vel[robot_index, joint_index].item(),
+                #     'dof_torque': env.torques[robot_index, joint_index].item(),
+                #     'command_x': env.commands[robot_index, 0].item(),
+                #     'command_y': env.commands[robot_index, 1].item(),
+                #     'command_yaw': env.commands[robot_index, 2].item(),
+                #     'base_vel_x': env.base_lin_vel[robot_index, 0].item(),
+                #     'base_vel_y': env.base_lin_vel[robot_index, 1].item(),
+                #     'base_vel_z': env.base_lin_vel[robot_index, 2].item(),
+                #     'base_vel_yaw': env.base_ang_vel[robot_index, 2].item(),
+                #     'contact_forces_z': env.contact_forces[robot_index, env.feet_indices, 2].cpu().numpy(),
+                #     'dof_pos_0': env.dof_pos[robot_index, 0].item(),
+                #     'dof_pos_1': env.dof_pos[robot_index, 1].item(),
+                #     'dof_pos_2': env.dof_pos[robot_index, 2].item(),
+                #     'dof_pos_3': env.dof_pos[robot_index, 3].item(),
+                #     'dof_pos_4': env.dof_pos[robot_index, 4].item(),
+                #     'dof_pos_5': env.dof_pos[robot_index, 5].item(),
+                #     'dof_pos_6': env.dof_pos[robot_index, 6].item(),
+                #     'dof_pos_7': env.dof_pos[robot_index, 7].item(),
+                #     'dof_pos_8': env.dof_pos[robot_index, 8].item(),
+                #     'dof_pos_9': env.dof_pos[robot_index, 9].item(),
+                #     'dof_pos_10': env.dof_pos[robot_index, 10].item(),
+                #     'dof_pos_11': env.dof_pos[robot_index, 11].item(),
+                    
+                # }
                 {
-                    'dof_pos_target': actions[robot_index, joint_index].item() * env.cfg.control.action_scale,
-                    'dof_pos': env.dof_pos[robot_index, joint_index].item(),
-                    'dof_vel': env.dof_vel[robot_index, joint_index].item(),
-                    'dof_torque': env.torques[robot_index, joint_index].item(),
+                    'base_height': env.root_states[robot_index, 2].item(),
+                    'base_height_target': env.cfg.rewards.base_height_target,
                     'command_x': env.commands[robot_index, 0].item(),
                     'command_y': env.commands[robot_index, 1].item(),
                     'command_yaw': env.commands[robot_index, 2].item(),
                     'base_vel_x': env.base_lin_vel[robot_index, 0].item(),
                     'base_vel_y': env.base_lin_vel[robot_index, 1].item(),
-                    'base_vel_z': env.base_lin_vel[robot_index, 2].item(),
                     'base_vel_yaw': env.base_ang_vel[robot_index, 2].item(),
-                    'contact_forces_z': env.contact_forces[robot_index, env.feet_indices, 2].cpu().numpy(),
-                    'dof_pos_0': env.dof_pos[robot_index, 0].item(),
-                    'dof_pos_1': env.dof_pos[robot_index, 1].item(),
-                    'dof_pos_2': env.dof_pos[robot_index, 2].item(),
-                    'dof_pos_3': env.dof_pos[robot_index, 3].item(),
-                    'dof_pos_4': env.dof_pos[robot_index, 4].item(),
-                    'dof_pos_5': env.dof_pos[robot_index, 5].item(),
-                    'dof_pos_6': env.dof_pos[robot_index, 6].item(),
-                    'dof_pos_7': env.dof_pos[robot_index, 7].item(),
-                    'dof_pos_8': env.dof_pos[robot_index, 8].item(),
-                    'dof_pos_9': env.dof_pos[robot_index, 9].item(),
-                    'dof_pos_10': env.dof_pos[robot_index, 10].item(),
-                    'dof_pos_11': env.dof_pos[robot_index, 11].item(),
                     
                 }
             )

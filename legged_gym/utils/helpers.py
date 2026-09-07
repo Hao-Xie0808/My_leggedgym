@@ -295,3 +295,91 @@ def export_policy_as_dwaq(actor_critic, path, ):
         model = copy.deepcopy(actor_critic.actor).to('cpu')
         traced_script_module = torch.jit.script(model)
         traced_script_module.save(path)
+
+class PolicyExporterDWAQ_(torch.nn.Module):
+    def __init__(self, actor_critic):
+        super().__init__()
+        self.actor = copy.deepcopy(actor_critic.actor)
+        self.vae = copy.deepcopy(actor_critic.vae)
+        self.actor.eval()
+        self.vae.eval()          # 必须 eval 模式
+
+        # Derive the input layout from the trained network instead of fixing it
+        # independently in the exporter.
+        self.history_dim = self.vae.encoder[0].in_features
+        self.single_obs_dim = self.vae.decoder[-1].out_features
+        if self.history_dim % self.single_obs_dim != 0:
+            raise ValueError(
+                f"VAE history dimension {self.history_dim} is not divisible by "
+                f"single observation dimension {self.single_obs_dim}."
+            )
+        self.history_frames = self.history_dim // self.single_obs_dim
+
+        # Training clears command[0:3], located at observation indices 6:9,
+        # in every VAE history frame.  Put the same preprocessing inside ONNX
+        # so deployment only needs to provide ordinary observations.
+        history_mask = torch.ones(
+            1, self.history_frames, self.single_obs_dim, dtype=torch.float32
+        )
+        history_mask[:, :, 6:9] = 0.0
+        self.register_buffer("history_mask", history_mask)
+
+    def forward(self, obs_history):
+        # One ONNX input contains:
+        # [o_(t-history_frames), ..., o_(t-1), o_t].
+        # Only the preceding frames go to VAE; the final frame is the current
+        # actor observation and must retain its real command at indices 6:9.
+        history = obs_history[:, :self.history_dim]
+        current_obs = obs_history[
+            :, self.history_dim:self.history_dim + self.single_obs_dim
+        ]
+        history = history.reshape(
+            -1, self.history_frames, self.single_obs_dim
+        )
+        history = (history * self.history_mask).reshape(-1, self.history_dim)
+
+        # Deployment should be deterministic.  This is identical to
+        # ActorCriticDreamWaQ.act_inference(): use posterior means rather than
+        # cenet_forward(), which samples random latent and velocity codes.
+        encoded = self.vae.encoder(history)
+        mean_vel = self.vae.encode_mean_vel(encoded)
+        mean_latent = self.vae.encode_mean_latent(encoded)
+        code = torch.cat((mean_vel, mean_latent), dim=1)
+
+        actor_input = torch.cat((code, current_obs), dim=1)
+        actions_mean = self.actor(actor_input)
+        return actions_mean
+
+    # ==========  改写为 ONNX  ==========
+    def export(self, path, opset=11):
+        os.makedirs(path, exist_ok=True)
+        onnx_file = os.path.join(path, 'policy_dwaq.onnx')
+
+        # 1. VAE历史（截止上一帧）+ 1帧当前actor观测
+        seq_len = self.history_dim + self.single_obs_dim
+        dummy_obs = torch.randn(1, seq_len)
+
+        # 2. 切换到 CPU、eval、无梯度
+        self.to('cpu')
+        self.eval()
+        with torch.no_grad():
+            torch.onnx.export(
+                self,                                    # 模型
+                (dummy_obs,),                            # 输入 tuple
+                onnx_file,
+                input_names=['state'],
+                output_names=['output'],
+                # output_names=['output', 'vel'],  # 同时输出动作和速度估计
+                dynamic_axes={                           # batch 维度可变
+                    'state': {0: 'batch'},
+                    'output': {0: 'batch'},
+                    # 'vel': {0: 'batch'}
+                },
+                opset_version=opset
+            )
+        print(f'ONNX 模型已导出至: {onnx_file}')
+
+
+def export_policy_as_dwaq_(actor_critic, path):
+    exporter = PolicyExporterDWAQ_(actor_critic)
+    exporter.export(path)

@@ -176,7 +176,7 @@ class PPO_DreamWaQ:
             self.storage.num_envs * self.storage.num_transitions_per_env //
                 self.num_mini_batches)
 
-        for (obs_batch, critic_obs_batch,  obs_hist_batch,estimation_batch, actions_batch, target_values_batch, advantages_batch, returns_batch, old_actions_log_prob_batch, \
+        for (obs_batch, critic_obs_batch, obs_hist_batch,estimation_batch, actions_batch, target_values_batch, advantages_batch, returns_batch, old_actions_log_prob_batch, \
             old_mu_batch, old_sigma_batch, live_batch,hid_states_batch, masks_batch), sample_amp_policy, sample_amp_expert in zip(generator, amp_policy_generator, amp_expert_generator):
 
                 self.actor_critic.act(obs_batch, obs_hist_batch, masks=masks_batch, hidden_states=hid_states_batch[0])
@@ -253,10 +253,13 @@ class PPO_DreamWaQ:
                     self.amp_normalizer.update(expert_state_unnorm.cpu().numpy())
 
                 vel_target = estimation_batch
-                decode_target = critic_obs_batch[:,-45:]
                 vel_target.requires_grad = False
-                decode_target.requires_grad = False
                 (code),(code_vel,code_latent),(decode),(mean_vel,logvar_vel,mean_latent,logvar_latent) = self.actor_critic.vae.cenet_forward(obs_hist_batch)
+                # History ends at o_(t-1); reconstruct the current clean o_t.
+                # decode_target = critic_obs_batch[:, -decode.shape[-1]:]
+                # decode_target = decode_target.detach()
+                decode_target = critic_obs_batch[:, -decode.shape[-1]:].detach().clone()
+                decode_target[:, 6:9] = 0.0
 
                 vel_estimation_loss=nn.MSELoss()(code_vel*live_batch,vel_target*live_batch) 
                 recon_loss= nn.MSELoss()(decode*live_batch,decode_target*live_batch)
