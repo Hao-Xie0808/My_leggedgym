@@ -864,7 +864,7 @@ class CC1_Spring_Jump_Robot(BaseTask):
         self.last_dof_vel = torch.zeros_like(self.dof_vel)
 
         self.commands = torch.zeros(self.num_envs, 3, dtype=torch.float, device=self.device, requires_grad=False) 
-        self.commands[:, 0] = 0.
+        self.commands[:, 0] = 0.0
         self.command_frame=torch.randint(50,100,(self.num_envs,),device=self.device)
         self.command_zero_frame = torch.zeros(self.num_envs, dtype=torch.long, device=self.device, requires_grad=False)
         self.jump_command_enabled = torch.ones(self.num_envs, dtype=torch.bool, device=self.device, requires_grad=False)

@@ -3,7 +3,7 @@ from legged_gym.envs.base.legged_robot_config import LeggedRobotCfg, LeggedRobot
 class CC1_Stairs_Cfg_Yu( LeggedRobotCfg ):
     class env:
         # change the observation dim
-        frame_stack =6 #action stack
+        frame_stack =10 #action stack
         c_frame_stack = 1 #critic 网络的堆叠帧数
         num_envs = 4096
         num_single_obs = 45 #这个是传感器可以获得到的信息

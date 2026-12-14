@@ -29,7 +29,7 @@ def play(args):
     env_cfg.domain_rand.push_robots = False
     env_cfg.domain_rand.push_towards_goal = False
     env_cfg.domain_rand.dof_init_pos_ratio_range = [1.0, 1.0]
-    env_cfg.domain_rand.randomize_restitution = False
+    # env_cfg.domain_rand.randomize_restitution = False
 
     env_cfg.env.test = True
 
@@ -65,9 +65,9 @@ def play(args):
     # env.commands[:, 1]=0.
     # env.commands[:, 2]=0.
     for i in range(10*int(env.max_episode_length)):
-        env.commands[:, 0]=1.2
+        env.commands[:, 0]=1.0
         # env.commands[:, 1]=0.
-        # env.commands[:, 2]=0.
+        # env.commands[:, 2]=0.5
         actions = policy(obs.detach())
         obs, _, rews, dones, infos = env.step(actions.detach())
         # print(obs[0])
